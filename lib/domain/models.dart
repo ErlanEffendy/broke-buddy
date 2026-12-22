@@ -49,6 +49,52 @@ class DebtKeys {
   static const String collect = 'collect';
 }
 
+/// Metadata for an attachment stored locally under the app support folder.
+@immutable
+class AttachmentInfo {
+  final String id;
+  final String fileName;
+  final String relativePath;
+  final String? mimeType;
+  final int sizeBytes;
+  final int? width;
+  final int? height;
+
+  const AttachmentInfo({
+    required this.id,
+    required this.fileName,
+    required this.relativePath,
+    this.mimeType,
+    required this.sizeBytes,
+    this.width,
+    this.height,
+  });
+
+  bool get isImage => (mimeType ?? '').startsWith('image/');
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'fileName': fileName,
+        'relativePath': relativePath,
+        'mimeType': mimeType,
+        'sizeBytes': sizeBytes,
+        'width': width,
+        'height': height,
+      };
+
+  factory AttachmentInfo.fromJson(Map<String, dynamic> json) {
+    return AttachmentInfo(
+      id: json['id'] as String? ?? '',
+      fileName: json['fileName'] as String? ?? 'file',
+      relativePath: json['relativePath'] as String? ?? '',
+      mimeType: json['mimeType'] as String?,
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+    );
+  }
+}
+
 /// A mutable-in-UI entry draft shared by the chat parser, form and editor.
 @immutable
 class EntryDraft {
@@ -63,6 +109,7 @@ class EntryDraft {
   /// For expenses only: `i_owe` or `owed_to_me` links the expense to a debt
   /// ledger entry. Null means a normal expense.
   final String? debtDirection;
+  final List<AttachmentInfo> attachments;
   final String source;
 
   const EntryDraft({
@@ -74,6 +121,7 @@ class EntryDraft {
     this.note = '',
     this.personName,
     this.debtDirection,
+    this.attachments = const [],
     this.source = 'form',
   });
 
@@ -90,6 +138,7 @@ class EntryDraft {
     String? note,
     Object? personName = _unset,
     Object? debtDirection = _unset,
+    List<AttachmentInfo>? attachments,
     String? source,
   }) {
     return EntryDraft(
@@ -104,6 +153,7 @@ class EntryDraft {
       debtDirection: identical(debtDirection, _unset)
           ? this.debtDirection
           : debtDirection as String?,
+      attachments: attachments ?? this.attachments,
       source: source ?? this.source,
     );
   }
@@ -117,10 +167,12 @@ class EntryDraft {
         'note': note,
         'personName': personName,
         'debtDirection': debtDirection,
+        'attachments': [for (final a in attachments) a.toJson()],
         'source': source,
       };
 
   factory EntryDraft.fromJson(Map<String, dynamic> json) {
+    final rawAttachments = json['attachments'];
     return EntryDraft(
       id: json['id'] as String? ?? '',
       type: entryTypeFromKey(json['type'] as String?) ?? EntryType.expense,
@@ -130,6 +182,13 @@ class EntryDraft {
       note: json['note'] as String? ?? '',
       personName: json['personName'] as String?,
       debtDirection: json['debtDirection'] as String?,
+      attachments: rawAttachments is List
+          ? [
+              for (final item in rawAttachments)
+                if (item is Map)
+                  AttachmentInfo.fromJson(Map<String, dynamic>.from(item)),
+            ]
+          : const [],
       source: json['source'] as String? ?? 'chat',
     );
   }
@@ -193,6 +252,7 @@ class ValidatedDraft {
   final EntryDraft draft;
   final String? groupName;
   final String? groupEmoji;
+  final String? groupIconKey;
   final int? groupColorValue;
   final String? periodId;
   final String? periodStart;
@@ -203,6 +263,7 @@ class ValidatedDraft {
     required this.draft,
     this.groupName,
     this.groupEmoji,
+    this.groupIconKey,
     this.groupColorValue,
     this.periodId,
     this.periodStart,
@@ -222,6 +283,7 @@ class ReceiptItem {
   final String note;
   final String? groupName;
   final String? groupEmoji;
+  final String? groupIconKey;
   final String? personName;
 
   /// Ledger entry id for expenses/income, used by receipt cards to resolve
@@ -230,6 +292,9 @@ class ReceiptItem {
 
   /// For expenses linked to a debt, the debt direction.
   final String? debtDirection;
+
+  /// Attachments saved with the entry.
+  final List<AttachmentInfo> attachments;
 
   /// Budget snapshot at save time. `budgetAmount == null` means no budget.
   final int? budgetAmount;
@@ -247,9 +312,11 @@ class ReceiptItem {
     required this.note,
     this.groupName,
     this.groupEmoji,
+    this.groupIconKey,
     this.personName,
     this.entryId,
     this.debtDirection,
+    this.attachments = const [],
     this.budgetAmount,
     this.periodSpent,
     this.periodStart,
@@ -264,9 +331,11 @@ class ReceiptItem {
         'note': note,
         'groupName': groupName,
         'groupEmoji': groupEmoji,
+        'groupIconKey': groupIconKey,
         'personName': personName,
         'entryId': entryId,
         'debtDirection': debtDirection,
+        'attachments': [for (final a in attachments) a.toJson()],
         'budgetAmount': budgetAmount,
         'periodSpent': periodSpent,
         'periodStart': periodStart,
@@ -275,6 +344,7 @@ class ReceiptItem {
       };
 
   factory ReceiptItem.fromJson(Map<String, dynamic> json) {
+    final rawAttachments = json['attachments'];
     return ReceiptItem(
       type: entryTypeFromKey(json['type'] as String?) ?? EntryType.expense,
       amount: (json['amount'] as num?)?.toInt() ?? 0,
@@ -282,9 +352,17 @@ class ReceiptItem {
       note: json['note'] as String? ?? '',
       groupName: json['groupName'] as String?,
       groupEmoji: json['groupEmoji'] as String?,
+      groupIconKey: json['groupIconKey'] as String?,
       personName: json['personName'] as String?,
       entryId: json['entryId'] as String?,
       debtDirection: json['debtDirection'] as String?,
+      attachments: rawAttachments is List
+          ? [
+              for (final item in rawAttachments)
+                if (item is Map)
+                  AttachmentInfo.fromJson(Map<String, dynamic>.from(item)),
+            ]
+          : const [],
       budgetAmount: (json['budgetAmount'] as num?)?.toInt(),
       periodSpent: (json['periodSpent'] as num?)?.toInt(),
       periodStart: json['periodStart'] as String?,

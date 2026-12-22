@@ -1,20 +1,25 @@
+import 'dart:io';
+
 import 'package:broke_buddy/app.dart';
+import 'package:broke_buddy/data/attachment_store.dart';
 import 'package:broke_buddy/data/database.dart';
 import 'package:broke_buddy/data/ledger_service.dart';
 import 'package:broke_buddy/domain/models.dart';
 import 'package:broke_buddy/state/providers.dart';
 import 'package:broke_buddy/ui/splash_screen.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:intl/date_symbol_data_local.dart';
 
 class Harness {
   final AppDatabase db;
   final LedgerService service;
-  const Harness(this.db, this.service);
+  final AttachmentStore attachments;
+  const Harness(this.db, this.service, this.attachments);
 }
 
 Future<Harness> pumpApp(
@@ -29,9 +34,12 @@ Future<Harness> pumpApp(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final db = AppDatabase(NativeDatabase.memory());
+  final tempDir = Directory.systemTemp.createTempSync('broke_buddy_test_');
+  final attachments = AttachmentStore(tempDir);
   final service = LedgerService(
     db,
     clock: () => DateTime(2026, 12, 21, 10),
+    attachments: attachments,
   );
   await service.ensureSeeded(languageCode: language);
   await service.setLanguageCode(language);
@@ -40,13 +48,14 @@ Future<Harness> pumpApp(
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        attachmentStoreProvider.overrideWithValue(attachments),
         ledgerServiceProvider.overrideWithValue(service),
       ],
       child: const BrokeBuddyApp(),
     ),
   );
   await tester.pumpAndSettle();
-  return Harness(db, service);
+  return Harness(db, service, attachments);
 }
 
 Future<void> finishApp(WidgetTester tester, Harness h) async {
@@ -59,6 +68,13 @@ Future<void> finishApp(WidgetTester tester, Harness h) async {
     await tester.runAsync(() => h.db.close());
   } catch (_) {
     // The in-memory database is disposable; cleanup must not mask test results.
+  }
+  try {
+    if (h.attachments.baseDir.existsSync()) {
+      h.attachments.baseDir.deleteSync(recursive: true);
+    }
+  } catch (_) {
+    // Temp attachment folder cleanup is best-effort.
   }
 }
 
@@ -90,6 +106,7 @@ void main() {
   });
 
   appTest('chat parses, confirms, saves, and updates Groups', (tester, h) async {
+    expect(find.text('Your money confidant.'), findsOneWidget);
     expect(find.text('What are you logging today?'), findsOneWidget);
 
     await tester.enterText(
@@ -249,12 +266,13 @@ void main() {
 
     expect(find.text('Repeat monthly'), findsOneWidget);
     expect(find.text('Cycle start'), findsOneWidget);
-    expect(find.text('1 Dec 2026'), findsOneWidget);
-    expect(find.text('1–31 Dec 2026'), findsWidgets);
-    expect(find.text('1–31 Jan 2027'), findsOneWidget);
-    expect(find.text('1–28 Feb 2027'), findsOneWidget);
+    expect(find.text('25 Nov 2026'), findsOneWidget);
+    expect(find.text('25 Nov – 24 Dec 2026'), findsWidgets);
+    expect(find.text('25 Dec – 24 Jan 2027'), findsOneWidget);
+    expect(find.text('25 Jan – 24 Feb 2027'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('group_name')), 'Payday');
+    await tapVisible(tester, find.byKey(const Key('group_icon_coffee')));
     await tester.enterText(find.byKey(const Key('group_budget')), '500000');
     await tester.pump();
     await tapVisible(tester, find.byKey(const Key('group_submit')));
@@ -262,13 +280,14 @@ void main() {
     final groups = await h.db.select(h.db.expenseGroups).get();
     final payday = groups.firstWhere((g) => g.name == 'Payday');
     expect(payday.scheduleType, 'monthly');
-    expect(payday.cycleStartDate, '2026-12-01');
+    expect(payday.cycleStartDate, '2026-11-25');
+    expect(payday.iconKey, 'coffee');
     final periods = (await h.db.select(h.db.groupPeriods).get())
         .where((p) => p.groupId == payday.id)
         .toList();
     expect(periods.length, 1);
-    expect(periods.single.startDate, '2026-12-01');
-    expect(periods.single.endDate, '2026-12-31');
+    expect(periods.single.startDate, '2026-11-25');
+    expect(periods.single.endDate, '2026-12-24');
     expect(periods.single.budgetAmount, 500000);
 
     await tester.tap(find.text('Payday'));
@@ -289,22 +308,27 @@ void main() {
 
   appTest('cycle change after entries previews and saves a transition',
       (tester, h) async {
-    final food =
-        (await h.service.allGroups()).firstWhere((g) => g.name == 'Food');
+    final group = await h.service.createGroup(
+      name: 'Cycle Group',
+      emoji: '',
+      colorValue: 0xFFF7D21A,
+      scheduleType: scheduleMonthly,
+      cycleStartDate: '2026-12-01',
+    );
     await h.service.saveDrafts([
       EntryDraft(
         id: 'd1',
         type: EntryType.expense,
         amount: 25000,
         occurredOn: '2026-12-21',
-        groupId: food.id,
+        groupId: group.id,
         note: 'lunch',
       ),
     ]);
 
     await tester.tap(find.text('Groups'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Food'));
+    await tester.tap(find.text('Cycle Group'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Change cycle'));
@@ -331,10 +355,10 @@ void main() {
     expect(find.text('Change monthly cycle'), findsNothing);
 
     final updated = (await h.db.select(h.db.expenseGroups).get())
-        .firstWhere((g) => g.id == food.id);
+        .firstWhere((g) => g.id == group.id);
     expect(updated.cycleStartDate, '2026-12-25');
     final periods = (await h.db.select(h.db.groupPeriods).get())
-        .where((p) => p.groupId == food.id)
+        .where((p) => p.groupId == group.id)
         .toList()
       ..sort((a, b) => a.startDate.compareTo(b.startDate));
     expect(periods.length, 3);
@@ -453,11 +477,109 @@ void main() {
     expect(find.text('Rp25.000'), findsWidgets);
     expect(find.text('Rp500.000'), findsWidgets);
 
-    await tester.tap(find.text('Last month'));
+    await tester.tap(find.byKey(const Key('summary_filter_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter_date_lastMonth')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Rp100.000'), findsWidgets);
     expect(find.text('Rp0'), findsWidgets);
     expect(find.text('-Rp100.000'), findsWidgets);
+    expect(
+      await h.db.getSetting(LedgerService.summaryFilterKey),
+      contains('lastMonth'),
+    );
+  });
+
+  appTest('summary gross flow excludes only unpaid linked portion',
+      (tester, h) async {
+    final food =
+        (await h.service.allGroups()).firstWhere((g) => g.name == 'Food');
+    await h.service.saveDrafts([
+      const EntryDraft(
+        id: 'income-1',
+        type: EntryType.income,
+        amount: 500000,
+        occurredOn: '2026-12-01',
+        note: 'allowance',
+      ),
+      EntryDraft(
+        id: 'normal-1',
+        type: EntryType.expense,
+        amount: 100000,
+        occurredOn: '2026-12-21',
+        groupId: food.id,
+        note: 'groceries',
+      ),
+      EntryDraft(
+        id: 'linked-1',
+        type: EntryType.expense,
+        amount: 50000,
+        occurredOn: '2026-12-21',
+        groupId: food.id,
+        note: 'lunch for budi',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ]);
+    await h.service.saveDrafts([
+      const EntryDraft(
+        id: 'partial-pay',
+        type: EntryType.debtCollect,
+        amount: 20000,
+        occurredOn: '2026-12-21',
+        personName: 'Budi',
+      ),
+    ]);
+
+    await tester.tap(find.text('Summary'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gross flow'), findsOneWidget);
+    expect(find.text('Net flow'), findsOneWidget);
+    expect(find.text('+Rp380.000'), findsOneWidget);
+    expect(find.text('+Rp350.000'), findsOneWidget);
+
+    await h.service.saveDrafts([
+      const EntryDraft(
+        id: 'rest-pay',
+        type: EntryType.debtCollect,
+        amount: 30000,
+        occurredOn: '2026-12-21',
+        personName: 'Budi',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('+Rp380.000'), findsNothing);
+    expect(find.text('+Rp350.000'), findsNWidgets(2));
+  });
+
+  appTest('deleted entry shows Deleted status on its chat receipt',
+      (tester, h) async {
+    await tester.enterText(
+      find.byKey(const Key('chat_input')),
+      '25rb food lunch',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat_send')));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('draft_save_all')));
+    expect(find.text('Deleted'), findsNothing);
+
+    await tester.tap(find.text('Summary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('lunch').last);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('entry_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deleted'), findsOneWidget);
+    expect(find.text('-Rp25.000'), findsWidgets);
   });
 
   appTest(
@@ -565,42 +687,362 @@ void main() {
     expect(find.text('Cici'), findsOneWidget);
     expect(find.text('Dedi'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('debts_filter_status_paid')));
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_paid')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Dedi'), findsOneWidget);
     expect(find.text('Budi'), findsNothing);
     expect(find.text('Cici'), findsNothing);
     expect(find.text('Paid'), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('debts_filter_direction_owe')));
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_direction_owe')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('No debts match this filter.'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('debts_filter_status_active')));
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_active')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Budi'), findsOneWidget);
     expect(find.text('Cici'), findsNothing);
     expect(find.text('Dedi'), findsNothing);
 
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const Key('debts_filter_direction_receivable')),
+      find.byKey(const Key('filter_debts_direction_receivable')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Cici'), findsOneWidget);
     expect(find.text('Budi'), findsNothing);
     expect(find.text('Dedi'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('debts_filter_status_all')));
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Cici'), findsOneWidget);
     expect(find.text('Dedi'), findsOneWidget);
     expect(find.text('Budi'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('debts_filter_direction_all')));
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_direction_all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Budi'), findsOneWidget);
     expect(find.text('Cici'), findsOneWidget);
     expect(find.text('Dedi'), findsOneWidget);
+  });
+
+  Future<void> insertChatMessage(
+    WidgetTester tester,
+    Harness h, {
+    required String id,
+    required String body,
+    required DateTime createdAt,
+    required int orderKey,
+  }) async {
+    await h.db.into(h.db.chatMessages).insert(
+          ChatMessagesCompanion.insert(
+            id: id,
+            role: 'user',
+            kind: 'text',
+            body: Value(body),
+            payload: const Value(null),
+            orderKey: Value(orderKey),
+            createdAt: createdAt,
+          ),
+        );
+    await tester.pumpAndSettle();
+  }
+
+  appTest('chat shows date separators and attachment sheet', (tester, h) async {
+    await insertChatMessage(
+      tester,
+      h,
+      id: 'm1',
+      body: 'older line',
+      createdAt: DateTime(2026, 12, 19, 9),
+      orderKey: 1,
+    );
+    await insertChatMessage(
+      tester,
+      h,
+      id: 'm2',
+      body: 'yesterday line',
+      createdAt: DateTime(2026, 12, 20, 9),
+      orderKey: 2,
+    );
+    await insertChatMessage(
+      tester,
+      h,
+      id: 'm3',
+      body: 'today line',
+      createdAt: DateTime(2026, 12, 21, 8),
+      orderKey: 3,
+    );
+    expect(find.text('19 December 2026'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('older line'), findsOneWidget);
+    expect(find.text('yesterday line'), findsOneWidget);
+    expect(find.text('today line'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('chat_attach_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('attach_photo_option')), findsOneWidget);
+    expect(find.byKey(const Key('attach_file_option')), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('attach_photo_option')), findsNothing);
+  });
+
+  appTest(
+    'chat date separator uses Indonesian month names',
+    (tester, h) async {
+      await insertChatMessage(
+        tester,
+        h,
+        id: 'id1',
+        body: 'halo',
+        createdAt: DateTime(2026, 12, 19, 9),
+        orderKey: 1,
+      );
+      expect(find.text('19 Desember 2026'), findsOneWidget);
+    },
+    language: 'id',
+  );
+
+  appTest('chat renders a limited window and loads earlier messages',
+      (tester, h) async {
+    final base = DateTime(2026, 12, 21, 9);
+    for (var i = 1; i <= 55; i++) {
+      await h.db.into(h.db.chatMessages).insert(
+            ChatMessagesCompanion.insert(
+              id: 'm$i',
+              role: 'user',
+              kind: 'text',
+              body: Value('message $i'),
+              payload: const Value(null),
+              orderKey: Value(i),
+              createdAt: base.add(Duration(milliseconds: i)),
+            ),
+          );
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('message 55'), findsOneWidget);
+    expect(find.text('message 1'), findsNothing);
+
+    final list = find.byType(ListView).first;
+    await tester.dragUntilVisible(
+      find.byKey(const Key('chat_load_earlier')),
+      list,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chat_load_earlier')));
+    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.text('message 1'),
+      list,
+      const Offset(0, 600),
+    );
+    expect(find.text('message 1'), findsOneWidget);
+  });
+
+  appTest('entry attachments preview in group detail and edit form',
+      (tester, h) async {
+    final food =
+        (await h.service.allGroups()).firstWhere((g) => g.name == 'Food');
+    final png = img.encodePng(img.Image(width: 4, height: 4));
+    final file = h.attachments.fileFor('attachments/pic.png');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(png);
+    const attachment = AttachmentInfo(
+      id: 'att-widget',
+      fileName: 'pic.png',
+      relativePath: 'attachments/pic.png',
+      mimeType: 'image/png',
+      sizeBytes: 80,
+      width: 4,
+      height: 4,
+    );
+    await h.service.saveDrafts([
+      EntryDraft(
+        id: 'with-attachment',
+        type: EntryType.expense,
+        amount: 30000,
+        occurredOn: '2026-12-21',
+        groupId: food.id,
+        note: 'with photo',
+        attachments: const [attachment],
+      ),
+    ]);
+    await tester.tap(find.text('Groups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Food'));
+    await tester.pumpAndSettle();
+    final fileImages = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          (widget.image is FileImage || widget.image is ResizeImage),
+    );
+    expect(find.text('with photo'), findsOneWidget);
+    expect(fileImages, findsOneWidget);
+
+    await tester.tap(find.text('with photo'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('entry_add_photo')), findsOneWidget);
+    expect(fileImages, findsWidgets);
+  });
+
+  appTest('debts date filter uses as-of-end balances and sorting',
+      (tester, h) async {
+    await h.service.saveDrafts([
+      EntryDraft(
+        id: 'budi-nov',
+        type: EntryType.debtBorrow,
+        amount: 50000,
+        occurredOn: '2026-11-10',
+        personName: 'Budi',
+      ),
+      EntryDraft(
+        id: 'cici-dec',
+        type: EntryType.debtLend,
+        amount: 40000,
+        occurredOn: '2026-12-05',
+        personName: 'Cici',
+      ),
+      EntryDraft(
+        id: 'dedi-dec',
+        type: EntryType.debtLend,
+        amount: 70000,
+        occurredOn: '2026-12-10',
+        personName: 'Dedi',
+      ),
+      EntryDraft(
+        id: 'eka-dec',
+        type: EntryType.debtLend,
+        amount: 30000,
+        occurredOn: '2026-12-11',
+        personName: 'Eka',
+      ),
+    ]);
+    await h.service.saveDrafts([
+      EntryDraft(
+        id: 'cici-pay',
+        type: EntryType.debtCollect,
+        amount: 40000,
+        occurredOn: '2026-12-20',
+        personName: 'Cici',
+      ),
+    ]);
+
+    await tester.tap(find.text('Debts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Dedi'), findsOneWidget);
+    expect(find.text('Eka'), findsOneWidget);
+    expect(find.text('Cici'), findsNothing);
+
+    // Last month: Budi's carried-over balance is still active as of 30 Nov.
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_date_lastMonth')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('1–30 Nov 2026'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Cici'), findsNothing);
+    expect(find.text('Dedi'), findsNothing);
+    expect(find.text('Eka'), findsNothing);
+    expect(
+      await h.db.getSetting(LedgerService.debtsFilterKey),
+      contains('lastMonth'),
+    );
+
+    // This month + Paid: only Cici was settled inside December.
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_date_thisMonth')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_paid')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cici'), findsOneWidget);
+    expect(find.text('Paid'), findsWidgets);
+    expect(find.text('Budi'), findsNothing);
+    expect(find.text('Dedi'), findsNothing);
+    expect(find.text('Eka'), findsNothing);
+
+    // This month + active receivables, sorted largest then smallest.
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_status_active')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('filter_debts_direction_receivable')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dedi'), findsOneWidget);
+    expect(find.text('Eka'), findsOneWidget);
+    expect(find.text('Cici'), findsNothing);
+    expect(find.text('Budi'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Dedi')).dy <
+          tester.getTopLeft(find.text('Eka')).dy,
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_debts_sort_smallest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Eka')).dy <
+          tester.getTopLeft(find.text('Dedi')).dy,
+      isTrue,
+    );
+
+    // Reset restores the defaults: all time, active, largest balance.
+    await tester.tap(find.byKey(const Key('debts_filter_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_reset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('All time'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Dedi'), findsOneWidget);
+    expect(find.text('Eka'), findsOneWidget);
+    expect(find.text('Cici'), findsNothing);
+    expect(
+      await h.db.getSetting(LedgerService.debtsFilterKey),
+      contains('allTime'),
+    );
   });
 
   testWidgets('splash shows logo and app name before the main shell',

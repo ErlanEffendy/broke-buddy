@@ -5,17 +5,18 @@ import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/filter_state.dart';
 import '../domain/models.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'attachment_view.dart';
 import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
+import 'filter_panel.dart';
 import 'hum.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-enum _RangePreset { today, last7, last30, thisMonth, lastMonth, custom }
 
 class SummaryScreen extends ConsumerStatefulWidget {
   const SummaryScreen({super.key});
@@ -25,9 +26,32 @@ class SummaryScreen extends ConsumerStatefulWidget {
 }
 
 class _SummaryScreenState extends ConsumerState<SummaryScreen> {
-  _RangePreset _preset = _RangePreset.thisMonth;
-  String? _startKey;
-  String? _endKey;
+  SummaryFilterState _filters = const SummaryFilterState.defaults();
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreFilters();
+  }
+
+  Future<void> _restoreFilters() async {
+    final loaded = await ref.read(ledgerServiceProvider).loadSummaryFilter();
+    if (!mounted) return;
+    setState(() => _filters = loaded);
+  }
+
+  Future<void> _openFilters(DateTime today) async {
+    final result = await showTopFilterPanel<SummaryFilterState>(
+      context: context,
+      builder: (_) => _SummaryFilterPanel(
+        filters: _filters,
+        today: today,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _filters = result);
+    await ref.read(ledgerServiceProvider).saveSummaryFilter(result);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,14 +60,14 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final locale = context.localeCode;
     final service = ref.watch(ledgerServiceProvider);
     final today = dateOnly(service.now);
-
-    if (_startKey == null || _endKey == null) {
-      final range = _rangeFor(_RangePreset.thisMonth, today);
-      _startKey = range.$1;
-      _endKey = range.$2;
-    }
-    final startKey = _startKey!;
-    final endKey = _endKey!;
+    final resolvedRange = resolveDateRangePreset(
+      _filters.preset,
+      today,
+      customStart: _filters.startKey,
+      customEnd: _filters.endKey,
+    );
+    final startKey = resolvedRange?.$1;
+    final endKey = resolvedRange?.$2;
 
     final groupsAsync = ref.watch(groupsProvider);
     final entriesAsync = ref.watch(ledgerEntriesProvider);
@@ -58,8 +82,24 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
         (groupsAsync.isLoading && groups.isEmpty);
 
     final entries = allEntries
-        .where((e) => keyInRange(e.occurredOn, startKey, endKey))
+        .where((e) =>
+            resolvedRange == null ||
+            keyInRange(e.occurredOn, startKey!, endKey!))
         .toList();
+    switch (_filters.sort) {
+      case SummarySort.newest:
+        entries.sort((a, b) {
+          final byDate = b.occurredOn.compareTo(a.occurredOn);
+          return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
+        });
+      case SummarySort.oldest:
+        entries.sort((a, b) {
+          final byDate = a.occurredOn.compareTo(b.occurredOn);
+          return byDate != 0 ? byDate : a.createdAt.compareTo(b.createdAt);
+        });
+      case SummarySort.largest:
+        entries.sort((a, b) => b.amount.compareTo(a.amount));
+    }
     var totalExpense = 0;
     var totalIncome = 0;
     final byGroup = <String, int>{};
@@ -77,6 +117,18 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
         totalIncome += entry.amount;
       }
     }
+    var unpaidLinkedExpense = 0;
+    for (final entry in entries) {
+      if (entry.kind != 'expense') continue;
+      final status = debtStatuses[entry.id];
+      if (status == null) continue;
+      final remaining = status.remaining;
+      if (remaining > 0) {
+        unpaidLinkedExpense +=
+            remaining > entry.amount ? entry.amount : remaining;
+      }
+    }
+    final gross = totalIncome - (totalExpense - unpaidLinkedExpense);
     final net = totalIncome - totalExpense;
 
     var debtOwe = 0;
@@ -96,9 +148,13 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final breakdown = byGroup.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final groupsById = {for (final g in groups) g.id: g};
-    final rangeText = startKey == endKey
-        ? formatDate(startKey, locale)
-        : formatPeriodLabel(startKey, endKey, locale);
+    final rangeText = resolvedRange == null
+        ? s.filterAllTime
+        : startKey == endKey
+            ? formatDate(startKey!, locale)
+            : formatPeriodLabel(startKey!, endKey!, locale);
+    final filtersActive = _filters.preset != DateRangePreset.thisMonth ||
+        _filters.sort != SummarySort.newest;
 
     return Scaffold(
       body: Column(
@@ -107,6 +163,13 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
             title: s.navSummary,
             subtitle: s.summarySubtitle,
             actions: [
+              CircleIconButton(
+                key: const Key('summary_filter_button'),
+                icon: Icons.tune_rounded,
+                tooltip: s.filterTitle,
+                showBadge: filtersActive,
+                onTap: () => _openFilters(today),
+              ),
               CircleIconButton(
                 icon: Icons.settings_outlined,
                 tooltip: s.settingsTitle,
@@ -124,20 +187,31 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
                     children: [
-                      _RangeSelector(
-                        preset: _preset,
-                        startKey: startKey,
-                        endKey: endKey,
-                        rangeText: rangeText,
-                        onPreset: (preset) => _selectPreset(preset, today),
+                      Row(
+                        children: [
+                          const Icon(Icons.date_range_rounded,
+                              size: 16, color: AppColors.muted),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              rangeText,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       _TotalsField(
                         labelExpense: s.summaryExpense,
                         labelIncome: s.summaryIncome,
+                        labelGross: s.summaryGross,
                         labelNet: s.summaryNet,
                         totalExpense: totalExpense,
                         totalIncome: totalIncome,
+                        gross: gross,
                         net: net,
                       ),
                       if (debtOwe > 0 || debtReceivable > 0) ...[
@@ -261,61 +335,6 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     );
   }
 
-  (String, String) _rangeFor(_RangePreset preset, DateTime today) {
-    switch (preset) {
-      case _RangePreset.today:
-        final key = dateKey(today);
-        return (key, key);
-      case _RangePreset.last7:
-        return (dateKey(addDays(today, -6)), dateKey(today));
-      case _RangePreset.last30:
-        return (dateKey(addDays(today, -29)), dateKey(today));
-      case _RangePreset.thisMonth:
-        return (
-          dateKey(DateTime(today.year, today.month, 1)),
-          dateKey(DateTime(today.year, today.month + 1, 0)),
-        );
-      case _RangePreset.lastMonth:
-        return (
-          dateKey(DateTime(today.year, today.month - 1, 1)),
-          dateKey(DateTime(today.year, today.month, 0)),
-        );
-      case _RangePreset.custom:
-        final key = dateKey(today);
-        return (key, key);
-    }
-  }
-
-  Future<void> _selectPreset(_RangePreset preset, DateTime today) async {
-    if (preset == _RangePreset.custom) {
-      final currentStart = parseDateKey(_startKey!);
-      final currentEnd = parseDateKey(_endKey!);
-      final picked = await showDateRangePicker(
-        context: context,
-        firstDate: DateTime(2015),
-        lastDate: DateTime(2100),
-        initialDateRange: DateTimeRange(
-          start: currentStart.isBefore(DateTime(2015)) ? DateTime(2015) : currentStart,
-          end: currentEnd.isAfter(DateTime(2100)) ? DateTime(2100) : currentEnd,
-        ),
-        saveText: context.s.save,
-      );
-      if (picked == null || !mounted) return;
-      setState(() {
-        _preset = _RangePreset.custom;
-        _startKey = dateKey(picked.start);
-        _endKey = dateKey(picked.end);
-      });
-      return;
-    }
-    final range = _rangeFor(preset, today);
-    setState(() {
-      _preset = preset;
-      _startKey = range.$1;
-      _endKey = range.$2;
-    });
-  }
-
   Future<void> _editEntry(LedgerEntry entry) async {
     final s = context.s;
     final service = ref.read(ledgerServiceProvider);
@@ -329,6 +348,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
       note: entry.note,
       personName: status?.personName,
       debtDirection: status?.direction,
+      attachments: readAttachmentsForEntry(ref, entry.id),
       source: entry.source,
     );
     final result = await showEntryFormSheet(
@@ -357,71 +377,111 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
   }
 }
 
-class _RangeSelector extends StatelessWidget {
-  final _RangePreset preset;
-  final String startKey;
-  final String endKey;
-  final String rangeText;
-  final ValueChanged<_RangePreset> onPreset;
+class _SummaryFilterPanel extends StatefulWidget {
+  final SummaryFilterState filters;
+  final DateTime today;
 
-  const _RangeSelector({
-    required this.preset,
-    required this.startKey,
-    required this.endKey,
-    required this.rangeText,
-    required this.onPreset,
+  const _SummaryFilterPanel({
+    required this.filters,
+    required this.today,
   });
+
+  @override
+  State<_SummaryFilterPanel> createState() => _SummaryFilterPanelState();
+}
+
+class _SummaryFilterPanelState extends State<_SummaryFilterPanel> {
+  late DateRangePreset _preset;
+  String? _startKey;
+  String? _endKey;
+  late SummarySort _sort;
+
+  @override
+  void initState() {
+    super.initState();
+    _preset = widget.filters.preset;
+    _startKey = widget.filters.startKey;
+    _endKey = widget.filters.endKey;
+    _sort = widget.filters.sort;
+  }
+
+  Future<void> _pickCustom() async {
+    final picked = await pickCustomDateRange(
+      context,
+      widget.today,
+      currentStart: _startKey,
+      currentEnd: _endKey,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _preset = DateRangePreset.custom;
+      _startKey = picked.$1;
+      _endKey = picked.$2;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final theme = Theme.of(context);
-    final options = [
-      (_RangePreset.today, s.rangeToday, Icons.today_rounded),
-      (_RangePreset.last7, s.range7, null),
-      (_RangePreset.last30, s.range30, null),
-      (_RangePreset.thisMonth, s.rangeThisMonth, null),
-      (_RangePreset.lastMonth, s.rangeLastMonth, null),
-      (_RangePreset.custom, s.rangeCustom, Icons.calendar_month_rounded),
-    ];
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 0,
-            children: [
-              for (final option in options)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: HumSelectPill(
-                    label: option.$2,
-                    selected: preset == option.$1,
-                    icon: option.$3,
-                    dense: true,
-                    onTap: () => onPreset(option.$1),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.date_range_rounded,
-                  size: 18, color: AppColors.ink2),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  rangeText,
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-            ],
-          ),
-        ],
+    return FilterPanelShell(
+      title: s.filterTitle,
+      onReset: () => setState(() {
+        _preset = DateRangePreset.thisMonth;
+        _startKey = null;
+        _endKey = null;
+        _sort = SummarySort.newest;
+      }),
+      onApply: () => Navigator.of(context).pop(
+        SummaryFilterState(
+          preset: _preset,
+          startKey: _startKey,
+          endKey: _endKey,
+          sort: _sort,
+        ),
       ),
+      children: [
+        FilterSectionLabel(s.filterDateLabel),
+        const SizedBox(height: 8),
+        DateRangePresetPills(
+          preset: _preset,
+          startKey: _startKey,
+          endKey: _endKey,
+          today: widget.today,
+          includeAllTime: true,
+          onPreset: (preset) => setState(() => _preset = preset),
+          onPickCustom: _pickCustom,
+        ),
+        const SizedBox(height: 18),
+        FilterSectionLabel(s.filterSortLabel),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            HumSelectPill(
+              key: const Key('filter_summary_sort_newest'),
+              label: s.summarySortNewest,
+              selected: _sort == SummarySort.newest,
+              dense: true,
+              onTap: () => setState(() => _sort = SummarySort.newest),
+            ),
+            HumSelectPill(
+              key: const Key('filter_summary_sort_oldest'),
+              label: s.summarySortOldest,
+              selected: _sort == SummarySort.oldest,
+              dense: true,
+              onTap: () => setState(() => _sort = SummarySort.oldest),
+            ),
+            HumSelectPill(
+              key: const Key('filter_summary_sort_largest'),
+              label: s.summarySortLargest,
+              selected: _sort == SummarySort.largest,
+              dense: true,
+              onTap: () => setState(() => _sort = SummarySort.largest),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -429,17 +489,21 @@ class _RangeSelector extends StatelessWidget {
 class _TotalsField extends StatelessWidget {
   final String labelExpense;
   final String labelIncome;
+  final String labelGross;
   final String labelNet;
   final int totalExpense;
   final int totalIncome;
+  final int gross;
   final int net;
 
   const _TotalsField({
     required this.labelExpense,
     required this.labelIncome,
+    required this.labelGross,
     required this.labelNet,
     required this.totalExpense,
     required this.totalIncome,
+    required this.gross,
     required this.net,
   });
 
@@ -484,6 +548,27 @@ class _TotalsField extends StatelessWidget {
             const SizedBox(height: 14),
             Divider(height: 1, color: AppColors.ink.withAlpha(34)),
             const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    labelGross,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.ink2,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${gross > 0 ? '+' : ''}${formatRupiah(gross)}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: gross < 0 ? AppColors.danger : AppColors.ink2,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
@@ -604,6 +689,7 @@ class _BreakdownRow extends StatelessWidget {
           GroupMark(
             name: group?.name ?? '?',
             colorValue: group?.colorValue,
+            iconKey: group?.iconKey,
             size: 38,
           ),
           const SizedBox(width: 11),
@@ -723,6 +809,7 @@ class _SummaryEntryRow extends StatelessWidget {
               GroupMark(
                 name: group?.name ?? '?',
                 colorValue: group?.colorValue,
+                iconKey: group?.iconKey,
                 size: 40,
               ),
             const SizedBox(width: 11),

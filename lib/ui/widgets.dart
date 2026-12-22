@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/database.dart';
+import '../domain/group_icons.dart';
 import '../l10n/strings.dart';
 import 'hum.dart';
 import 'theme.dart';
@@ -112,6 +114,7 @@ class CircleIconButton extends StatelessWidget {
   final Color? foreground;
   final Color? background;
   final double size;
+  final bool showBadge;
 
   const CircleIconButton({
     super.key,
@@ -121,11 +124,12 @@ class CircleIconButton extends StatelessWidget {
     this.foreground,
     this.background,
     this.size = 44,
+    this.showBadge = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return HumPressIcon(
+    final button = HumPressIcon(
       icon: icon,
       onTap: onTap,
       tooltip: tooltip,
@@ -136,6 +140,26 @@ class CircleIconButton extends StatelessWidget {
           : AppColors.ink.withAlpha(45),
       size: size,
       iconSize: size * 0.46,
+    );
+    if (!showBadge) return button;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        button,
+        Positioned(
+          top: -1,
+          right: -1,
+          child: Container(
+            width: 13,
+            height: 13,
+            decoration: BoxDecoration(
+              color: AppColors.coral,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.paper, width: 2),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -253,18 +277,19 @@ class Pill extends StatelessWidget {
   }
 }
 
-/// A group's identity in Hum: no emoji, just a card-stock letter tile in one
-/// of the paper stocks. Older emoji/colour fields in the database stay for
-/// backup fidelity but never render.
+/// A group's identity in Hum: a card-stock tile showing the chosen SVG icon,
+/// or the group's initial letter when no icon is selected.
 class GroupMark extends StatelessWidget {
   final String name;
   final int? colorValue;
+  final String? iconKey;
   final double size;
 
   const GroupMark({
     super.key,
     required this.name,
     this.colorValue,
+    this.iconKey,
     this.size = 46,
   });
 
@@ -273,6 +298,7 @@ class GroupMark extends StatelessWidget {
     final stock = humGroupStock(name, colorValue);
     final letter = _letter(name);
     final radius = BorderRadius.circular(size * 0.28);
+    final iconAsset = groupIconAsset(iconKey);
     return Container(
       width: size,
       height: size,
@@ -291,16 +317,27 @@ class GroupMark extends StatelessWidget {
         borderRadius: radius,
         seed: name.codeUnits.fold<int>(3, (a, b) => (a * 31 + b) & 0x7fffffff),
         child: Center(
-          child: Text(
-            letter,
-            style: TextStyle(
-              fontFamily: 'Chillax',
-              fontWeight: FontWeight.w600,
-              fontSize: size * 0.46,
-              height: 1.0,
-              color: AppColors.ink,
-            ),
-          ),
+          child: iconAsset != null
+              ? SvgPicture.asset(
+                  iconAsset,
+                  width: size * 0.56,
+                  height: size * 0.56,
+                  colorFilter: const ColorFilter.mode(
+                    AppColors.ink,
+                    BlendMode.srcIn,
+                  ),
+                  semanticsLabel: name,
+                )
+              : Text(
+                  letter,
+                  style: TextStyle(
+                    fontFamily: 'Chillax',
+                    fontWeight: FontWeight.w600,
+                    fontSize: size * 0.46,
+                    height: 1.0,
+                    color: AppColors.ink,
+                  ),
+                ),
         ),
       ),
     );
@@ -740,6 +777,7 @@ Future<String?> showGroupPickerSheet(
                         GroupMark(
                           name: group.name,
                           colorValue: group.colorValue,
+                          iconKey: group.iconKey,
                           size: 38,
                         ),
                         const SizedBox(width: 12),

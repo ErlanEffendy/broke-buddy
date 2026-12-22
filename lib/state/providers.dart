@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/attachment_store.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
 
@@ -9,8 +10,16 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   throw UnimplementedError('databaseProvider must be overridden');
 });
 
+/// Overridden in `main()` (and test harnesses) with the app support folder.
+final attachmentStoreProvider = Provider<AttachmentStore>((ref) {
+  throw UnimplementedError('attachmentStoreProvider must be overridden');
+});
+
 final ledgerServiceProvider = Provider<LedgerService>((ref) {
-  return LedgerService(ref.watch(databaseProvider));
+  return LedgerService(
+    ref.watch(databaseProvider),
+    attachments: ref.watch(attachmentStoreProvider),
+  );
 });
 
 final groupsProvider = StreamProvider<List<ExpenseGroup>>((ref) {
@@ -29,6 +38,12 @@ final ledgerEntriesProvider = StreamProvider<List<LedgerEntry>>((ref) {
   return ref.watch(databaseProvider).watchLedgerEntries();
 });
 
+/// All ledger entries including soft-deleted ones, used by chat receipts to
+/// show a Deleted status.
+final allLedgerEntriesProvider = StreamProvider<List<LedgerEntry>>((ref) {
+  return ref.watch(databaseProvider).watchAllLedgerEntries();
+});
+
 final peopleProvider = StreamProvider<List<Person>>((ref) {
   return ref.watch(databaseProvider).watchPeople();
 });
@@ -42,8 +57,14 @@ final debtLedgerEntriesProvider =
   return ref.watch(databaseProvider).watchDebtLedgerEntries();
 });
 
-final chatMessagesProvider = StreamProvider<List<ChatMessage>>((ref) {
-  return ref.watch(databaseProvider).watchChatMessages();
+final chatMessagesProvider =
+    StreamProvider.family<List<ChatMessage>, int>((ref, limit) {
+  return ref.watch(databaseProvider).watchRecentChatMessages(limit);
+});
+
+final entryAttachmentsProvider =
+    StreamProvider<List<EntryAttachment>>((ref) {
+  return ref.watch(databaseProvider).watchEntryAttachments();
 });
 
 final settingsProvider = StreamProvider<Map<String, String>>((ref) {

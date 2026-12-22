@@ -373,6 +373,7 @@ class _GroupCard extends StatelessWidget {
               GroupMark(
                 name: group.name,
                 colorValue: group.colorValue,
+                iconKey: group.iconKey,
                 size: 48,
               ),
               const SizedBox(width: 12),
@@ -572,6 +573,7 @@ class _ArchivedGroupCard extends StatelessWidget {
           GroupMark(
             name: group.name,
             colorValue: group.colorValue,
+            iconKey: group.iconKey,
             size: 40,
           ),
           const SizedBox(width: 12),

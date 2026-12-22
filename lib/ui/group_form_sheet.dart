@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/group_icons.dart';
 import '../domain/models.dart';
 import '../domain/parser.dart';
 import '../domain/period_math.dart';
@@ -42,6 +44,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
   late final TextEditingController _aliasesController;
   late final TextEditingController _budgetController;
   late int _colorValue;
+  String? _iconKey;
   late String _scheduleType;
   late DateTime _cycleStart;
   late DateTime _fixedStart;
@@ -62,10 +65,11 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
       group?.name ?? '',
       group?.colorValue ?? groupColorChoices.first,
     );
+    _iconKey = group?.iconKey;
     _scheduleType = group?.scheduleType ?? scheduleMonthly;
 
     final DateTime today = dateOnly(service.now);
-    _cycleStart = DateTime(today.year, today.month, 1);
+    _cycleStart = mostRecentMonthlyAnchor(today, defaultCycleStartDay);
     final cycleKey = group?.cycleStartDate;
     if (cycleKey != null && isDateKeyValid(cycleKey)) {
       _cycleStart = parseDateKey(cycleKey);
@@ -162,6 +166,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
           name: name,
           emoji: widget.group!.emoji,
           colorValue: _colorValue,
+          iconKey: _iconKey,
           aliases: _parsedAliases(),
         );
       } else {
@@ -169,6 +174,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
           name: name,
           emoji: '',
           colorValue: _colorValue,
+          iconKey: _iconKey,
           scheduleType: _scheduleType,
           cycleStartDate:
               _scheduleType == scheduleMonthly ? dateKey(_cycleStart) : null,
@@ -238,8 +244,66 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(hintText: s.groupNameHint),
                   onChanged: (_) {
-                    if (_error != null) setState(() => _error = null);
+                    setState(() => _error = null);
                   },
+                ),
+                const SizedBox(height: 18),
+                _Label(s.groupIconLabel),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    GroupMark(
+                      name: _nameController.text.trim().isEmpty
+                          ? '?'
+                          : _nameController.text.trim(),
+                      colorValue: _colorValue,
+                      iconKey: _iconKey,
+                      size: 56,
+                    ),
+                    if (_iconKey == null) ...[
+                      const SizedBox(width: 12),
+                      Text(
+                        s.groupIconNone,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _IconChoice(
+                      key: const Key('group_icon_none'),
+                      selected: _iconKey == null,
+                      onTap: () => setState(() => _iconKey = null),
+                      child: const Text(
+                        'Aa',
+                        style: TextStyle(
+                          fontFamily: 'Chillax',
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    for (final option in groupIconOptions)
+                      _IconChoice(
+                        key: Key('group_icon_${option.key}'),
+                        selected: _iconKey == option.key,
+                        onTap: () => setState(() => _iconKey = option.key),
+                        child: SvgPicture.asset(
+                          option.assetPath,
+                          width: 22,
+                          height: 22,
+                          colorFilter: const ColorFilter.mode(
+                            AppColors.ink,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 18),
                 _Label(s.groupColorLabel),
@@ -484,6 +548,48 @@ class _Label extends StatelessWidget {
             fontSize: 14,
             color: AppColors.ink2,
           ),
+    );
+  }
+}
+
+class _IconChoice extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _IconChoice({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.pear : AppColors.card,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: selected ? AppColors.ink : AppColors.rule,
+            width: selected ? 2 : 1,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.edge,
+              offset: Offset(0, 2),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: child,
+      ),
     );
   }
 }

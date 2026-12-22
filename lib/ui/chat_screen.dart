@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/date_keys.dart';
+import '../core/formatters.dart';
+import '../data/attachment_processor.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
 import '../domain/chat_payload.dart';
@@ -10,6 +13,7 @@ import '../l10n/strings.dart';
 import '../state/providers.dart';
 import 'chat_cards.dart';
 import 'entry_form_sheet.dart';
+import 'expense_debt.dart';
 import 'format_sheet.dart';
 import 'group_helpers.dart';
 import 'hum.dart';
@@ -25,11 +29,15 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
+  static const int _pageSize = 50;
+
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
   bool _sending = false;
-  int _lastCount = 0;
+  int _window = _pageSize;
+  List<ChatMessage> _lastMessages = const [];
+  String? _lastNewestId;
 
   @override
   void dispose() {
@@ -41,11 +49,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _scrollToBottom() {
     if (!_scrollController.hasClients) return;
+    // The chat list is reversed, so offset 0 is the newest message.
     _scrollController.animateTo(
-      _scrollController.position.maxScrollExtent,
+      0,
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  void _loadEarlier() {
+    setState(() => _window += _pageSize);
   }
 
   Future<void> _send() async {
@@ -101,13 +114,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  Future<void> _openForm() async {
+  Future<void> _openForm({
+    List<AttachmentInfo> attachments = const [],
+  }) async {
     var keepGoing = true;
+    var pendingAttachments = attachments;
     while (keepGoing && mounted) {
       final result = await showEntryFormSheet(
         context,
+        initialAttachments: pendingAttachments,
         allowAddAnother: true,
       );
+      pendingAttachments = const [];
       if (result?.draft == null) break;
       try {
         await ref.read(ledgerServiceProvider).saveDrafts([result!.draft!]);
@@ -126,6 +144,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         break;
       }
       keepGoing = result.addAnother;
+    }
+  }
+
+  Future<void> _openAttachmentFlow() async {
+    final s = context.s;
+    final imageOnly = await showAppSheet<bool>(
+      context: context,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(title: s.formAttachmentsLabel),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HumPressButton(
+                  key: const Key('attach_photo_option'),
+                  kind: HumButtonKind.secondary,
+                  label: s.formAttachmentAddPhoto,
+                  icon: Icons.photo_camera_outlined,
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  expand: true,
+                ),
+                const SizedBox(height: 10),
+                HumPressButton(
+                  key: const Key('attach_file_option'),
+                  kind: HumButtonKind.secondary,
+                  label: s.formAttachmentAddFile,
+                  icon: Icons.attach_file_rounded,
+                  onPressed: () => Navigator.of(sheetContext).pop(false),
+                  expand: true,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (imageOnly == null || !mounted) return;
+    try {
+      final picked = await pickAttachment(
+        ref.read(attachmentStoreProvider),
+        imageOnly: imageOnly,
+      );
+      if (picked == null || !mounted) return;
+      await _openForm(attachments: [picked]);
+    } on LedgerException catch (error) {
+      if (mounted) {
+        showAppSnack(context, s.ledgerError(error.code, error.detail));
+      }
+    } catch (_) {
+      if (mounted) showAppSnack(context, s.genericError);
     }
   }
 
@@ -169,16 +240,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final messagesAsync = ref.watch(chatMessagesProvider);
-    final messages = messagesAsync.valueOrNull ?? const <ChatMessage>[];
+    final locale = context.localeCode;
+    final messagesAsync = ref.watch(chatMessagesProvider(_window));
+    final messages = messagesAsync.valueOrNull ?? _lastMessages;
+    if (messagesAsync.hasValue) {
+      _lastMessages = messagesAsync.value!;
+    }
     final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final aliases =
         ref.watch(groupAliasesProvider).valueOrNull ?? const <GroupAlias>[];
+    final debtStatuses = watchExpenseDebtStatuses(ref);
+    final allLedgerEntries =
+        ref.watch(allLedgerEntriesProvider).valueOrNull ?? const <LedgerEntry>[];
+    final deletedEntries = [
+      for (final entry in allLedgerEntries)
+        if (entry.deletedAt != null) entry,
+    ];
+    final deletedEntryIds = {for (final entry in deletedEntries) entry.id};
 
-    if (messages.isNotEmpty && messages.length != _lastCount) {
+    if (messages.isNotEmpty && messages.last.id != _lastNewestId) {
+      _lastNewestId = messages.last.id;
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
-    _lastCount = messages.length;
 
     final activeGroups =
         groups.where((g) => g.archivedAt == null).toList()
@@ -190,6 +273,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       s.chatExampleIncome,
       s.chatExampleBorrow,
     ];
+
+    final today = dateOnly(ref.read(ledgerServiceProvider).now);
+    final todayKey = dateKey(today);
+    final yesterdayKey = dateKey(addDays(today, -1));
+    final rows = <_ChatRow>[];
+    String? lastDay;
+    for (final message in messages) {
+      final day = dateKey(message.createdAt);
+      if (day != lastDay) {
+        lastDay = day;
+        final label = day == todayKey
+            ? s.chatToday
+            : day == yesterdayKey
+                ? s.chatYesterday
+                : formatDateLong(day, locale);
+        rows.add(_DateRow(label));
+      }
+      rows.add(_MessageRow(message));
+    }
+    final displayRows = rows.reversed.toList(growable: true);
+    if (messages.length >= _window) {
+      displayRows.add(const _LoadEarlierRow());
+    }
 
     return Scaffold(
       body: Column(
@@ -217,15 +323,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         examples: examples,
                         onExampleTap: _fillComposer,
                       )
-                    : ListView.separated(
+                    : ListView.builder(
                         controller: _scrollController,
+                        reverse: true,
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        itemCount: messages.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) => _MessageView(
-                          message: messages[index],
-                          onShowFormat: _openFormat,
-                        ),
+                        itemCount: displayRows.length,
+                        itemBuilder: (context, index) {
+                          final row = displayRows[index];
+                          return switch (row) {
+                            _DateRow(:final label) =>
+                              _DateSeparator(label: label),
+                            _LoadEarlierRow() => _LoadEarlierButton(
+                                onTap: _loadEarlier,
+                              ),
+                            _MessageRow(:final message) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _MessageView(
+                                  message: message,
+                                  onShowFormat: _openFormat,
+                                  debtStatuses: debtStatuses,
+                                  deletedEntryIds: deletedEntryIds,
+                                  deletedEntries: deletedEntries,
+                                ),
+                              ),
+                          };
+                        },
                       ),
           ),
           _Composer(
@@ -235,8 +357,79 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onSend: _send,
             onOpenForm: _openForm,
             onOpenFormat: _openFormat,
+            onAttach: _openAttachmentFlow,
           ),
         ],
+      ),
+    );
+  }
+}
+
+sealed class _ChatRow {
+  const _ChatRow();
+}
+
+class _DateRow extends _ChatRow {
+  final String label;
+  const _DateRow(this.label);
+}
+
+class _MessageRow extends _ChatRow {
+  final ChatMessage message;
+  const _MessageRow(this.message);
+}
+
+class _LoadEarlierRow extends _ChatRow {
+  const _LoadEarlierRow();
+}
+
+class _DateSeparator extends StatelessWidget {
+  final String label;
+  const _DateSeparator({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: AppColors.paper2,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Chillax',
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadEarlierButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _LoadEarlierButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: HumPressButton(
+          key: const Key('chat_load_earlier'),
+          kind: HumButtonKind.secondary,
+          label: s.chatLoadEarlier,
+          icon: Icons.history_rounded,
+          onPressed: onTap,
+        ),
       ),
     );
   }
@@ -354,15 +547,44 @@ class _ChatEmptyState extends StatelessWidget {
   }
 }
 
-class _MessageView extends StatelessWidget {
+class _MessageView extends StatefulWidget {
   final ChatMessage message;
   final VoidCallback onShowFormat;
+  final Map<String, ExpenseDebtStatus> debtStatuses;
+  final Set<String> deletedEntryIds;
+  final List<LedgerEntry> deletedEntries;
 
-  const _MessageView({required this.message, required this.onShowFormat});
+  const _MessageView({
+    required this.message,
+    required this.onShowFormat,
+    this.debtStatuses = const {},
+    this.deletedEntryIds = const {},
+    this.deletedEntries = const [],
+  });
+
+  @override
+  State<_MessageView> createState() => _MessageViewState();
+}
+
+class _MessageViewState extends State<_MessageView> {
+  Object? _decoded;
+  String? _decodedPayload;
+  String? _decodedKind;
+
+  T _decodedPayloadAs<T>(T Function() decode) {
+    final message = widget.message;
+    if (_decodedPayload != message.payload || _decodedKind != message.kind) {
+      _decoded = decode();
+      _decodedPayload = message.payload;
+      _decodedKind = message.kind;
+    }
+    return _decoded as T;
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final message = widget.message;
     if (message.role == chatRoleUser) {
       return Align(
         alignment: Alignment.centerRight,
@@ -402,21 +624,31 @@ class _MessageView extends StatelessWidget {
         return DraftBatchCard(
           key: ValueKey(message.id),
           message: message,
-          payload: ChatDraftPayload.decode(message.payload),
-          onShowFormat: onShowFormat,
+          payload: _decodedPayloadAs(
+            () => ChatDraftPayload.decode(message.payload),
+          ),
+          onShowFormat: widget.onShowFormat,
         );
       case chatKindReceipt:
         return ReceiptBatchCard(
           key: ValueKey(message.id),
-          payload: ChatReceiptPayload.decode(message.payload),
-          onShowFormat: onShowFormat,
+          messageId: message.id,
+          payload: _decodedPayloadAs(
+            () => ChatReceiptPayload.decode(message.payload),
+          ),
+          onShowFormat: widget.onShowFormat,
+          debtStatuses: widget.debtStatuses,
+          deletedEntryIds: widget.deletedEntryIds,
+          deletedEntries: widget.deletedEntries,
         );
       case chatKindParseError:
         return ParseErrorView(
           key: ValueKey(message.id),
           title: s.chatErrorTitle,
-          errors: ParseErrorPayload.decode(message.payload).errors,
-          onShowFormat: onShowFormat,
+          errors: _decodedPayloadAs(
+            () => ParseErrorPayload.decode(message.payload),
+          ).errors,
+          onShowFormat: widget.onShowFormat,
         );
       default:
         return Align(
@@ -434,6 +666,7 @@ class _Composer extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onOpenForm;
   final VoidCallback onOpenFormat;
+  final VoidCallback onAttach;
 
   const _Composer({
     required this.controller,
@@ -442,6 +675,7 @@ class _Composer extends StatelessWidget {
     required this.onSend,
     required this.onOpenForm,
     required this.onOpenFormat,
+    required this.onAttach,
   });
 
   @override
@@ -480,6 +714,29 @@ class _Composer extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  HumPressable(
+                    key: const Key('chat_attach_button'),
+                    onTap: onAttach,
+                    fill: AppColors.card,
+                    edgeColor: AppColors.edge,
+                    borderRadius: BorderRadius.circular(14),
+                    edgeHeight: 3,
+                    grain: 0.5,
+                    padding: EdgeInsets.zero,
+                    semanticLabel: s.chatAttachTooltip,
+                    child: const SizedBox(
+                      width: 44,
+                      height: 48,
+                      child: Center(
+                        child: Icon(
+                          Icons.attach_file_rounded,
+                          color: AppColors.ink2,
+                          size: 21,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: TextField(
                       key: const Key('chat_input'),

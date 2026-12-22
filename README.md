@@ -7,17 +7,22 @@ Broke Buddy replaces messy monthly notes with **periodic expense groups**, optio
 ## What is in the app
 
 - **Chat capture** — type expenses like `25rb food lunch`; every line is parsed into an editable draft card and nothing saves until you confirm.
+  - **Date separators** group messages by day: `Today` / `Hari ini`, `Yesterday` / `Kemarin`, then the full localized date (`21 December 2026` / `21 Desember 2026`).
+  - **Windowed feed** loads the latest 50 messages first; older messages load in batches from the top so long histories stay smooth.
+  - **Attachments** — the paperclip (or the entry form) attaches photos or files to expenses. Images are auto-oriented, resized to max 1600px and re-encoded as JPEG off the UI isolate, with file-size reporting and thumbnail/full-screen previews. Non-image files are copied as-is (up to 10 MB; up to 3 attachments per entry).
 - **Format sheet (i button)** — shows the supported grammar, amount/date formats, real examples generated from your groups, and aliases.
-- **Form capture** — the exact-date path with native keypad amount input, group picker, date picker, note, type selector, and “Save & add another”.
-- **Expense groups** — each group has its own schedule:
-  - **Repeat monthly** — pick one cycle start date and the end date is derived automatically as the day before the next monthly occurrence (so 1 Dec gives 1–31 Dec, and 25 Nov gives 25 Nov–24 Dec). Dates 29–31 follow the end of shorter months. New monthly periods copy the previous period's budget. The cycle can be changed later from the period sheet or group detail: an empty first period is re-dated immediately, while groups with history keep existing periods unchanged and insert a transition period before the new cycle starts.
+- **Form capture** — the exact-date path with native keypad amount input, group picker, date picker, note, type selector, attachments, and “Save & add another”.
+- **Expense groups** — each group has its own schedule and identity:
+  - **Repeat monthly** — pick one cycle start date and the end date is derived automatically as the day before the next monthly occurrence (so 1 Dec gives 1–31 Dec, and 25 Nov gives 25 Nov–24 Dec). Dates 29–31 follow the end of shorter months. New monthly periods copy the previous period's budget. The cycle can be changed later from the period sheet or group detail: an empty first period is re-dated immediately, while groups with history keep existing periods unchanged and insert a transition period before the new cycle starts. Starter groups and new-group defaults use cycle day **25**; existing untouched day-1 starter groups migrate once to the 25th cycle safely.
   - **One-time only** — explicit start and end dates (for trips, projects, events). You can add more non-overlapping periods to the same group later.
+  - **SVG icon + color** — choose from 25 bundled stroke-style SVG icons in the group form; the paper-stock color is still a separate picker. Groups without an icon keep the letter tile.
 - **Optional budgets** — set a budget on any group period, or leave it without one. Past periods keep their own budget snapshot. No rollover in v1.
 - **Expense-linked debts** — an expense can be marked as a debt in two directions: **I owe** someone or **owed to me**. The expense still counts once in expenses and group budgets, while a linked debt entry appears on the Debts page. Expense rows in Group detail and Summary show live status pills — Unpaid, Partly paid with the remaining amount, or Paid — as payments are recorded. Payments are allocated oldest-first (FIFO) per person + direction. On the edit form, an unpaid linked expense syncs its debt entry; once payments exist, the debt link, person, amount, and date lock until those payments are removed.
-- **Summary** — arbitrary date range with presets or a custom range; income, expenses, net flow, spending by group, entries, and current debt totals.
-- **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules. The Debts page can be filtered by direction (All / I owe / Owed to me) and status (Active / Paid / All); settled debts stay viewable with a Paid pill and their full history.
+- **Summary** — arbitrary date range with presets, all-time, or a custom range; income, expenses, **gross flow** (Arus kotor — only the unpaid portion of debt-linked expenses is excluded, so partial/full payments count in), net flow, spending by group, entries (sortable newest/oldest/largest), and current debt totals. Filters live behind the tune icon in a top-down panel and persist across restarts until changed or reset.
+- **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules. Filters live behind the tune icon in a top-down panel and persist across restarts: date range (Today, 7 days, 30 days, This month, Last month, All time, Custom), direction (All / I owe / Owed to me), status (Active / Paid / All), and sort (largest/smallest balance, newest/oldest activity, name A–Z). Date ranges use **as-of-end balances**: Active is the outstanding balance as of the range's end date, and Paid means settled during the range; debt detail history follows the same cutoff.
+- **Deleted chat receipts** — soft-deleting an entry from Summary or Group detail marks its chat receipt row with `Dihapus` / `Deleted` (muted strikethrough amount) live; legacy receipts fall back to matching by chat message + snapshot fields.
 - **Bilingual UI** — Bahasa Indonesia and English, following the device or overridden in Settings. Parser commands/aliases accept both languages.
-- **Backup** — share a JSON backup (full restore; format v3, accepts v2 backups too), share CSV entries, or restore from a JSON file. Files are generated on-device and only leave through the OS share sheet you choose.
+- **Backup** — share a JSON backup (full restore; format v4, accepts v2/v3 backups too), share CSV entries, or restore from a JSON file. Attachments are embedded as base64 in JSON backups so restores stay complete. Files are generated on-device and only leave through the OS share sheet you choose.
 - **Design** — Hallmark redesign in the **Hum** theme: pear-yellow field figures, cream grained paper, torn sheet edges and tape, card-stock controls that press down, blue links, mint growth, a custom cut-paper character logo, and Chillax type throughout. The logo appears in the Chat header, Settings, Android launcher/adaptive icons, Windows app icon, the Android launch screen, and the in-app splash with the **Broke Buddy** wordmark.
 
 ### Visual system (Hallmark · Hum)
@@ -74,7 +79,8 @@ Rules:
 - `flutter_riverpod` 2.6.1 for state
 - `drift` 2.33.0 + SQLite for the local database and reactive streams
 - `intl` + Flutter localizations for formatting and Material widgets
-- `share_plus`, `file_picker`, `path_provider` for export/restore
+- `share_plus`, `file_picker`, `path_provider` for export/restore and attachments
+- `flutter_svg` for bundled group icons; `image` for pure-Dart attachment compression
 - `uuid` for stable IDs
 - Bundled **Chillax** typeface (Fontshare, free license) under `assets/fonts/`
 
@@ -90,28 +96,36 @@ lib/
   data/
     database.dart           Drift tables + queries (+ database.g.dart)
     ledger_service.dart     seeding, periods, validation, savings, backup
+    attachment_store.dart   local attachments directory helper
+    attachment_processor.dart pick + compress (isolate) + copy attachments
   domain/
-    models.dart             entry drafts, validation issues, receipts
+    models.dart             entry drafts, attachments, validation issues, receipts
     parser.dart             deterministic chat grammar
     chat_payload.dart       chat draft/receipt/error JSON payloads
     period_math.dart        monthly cycle, range and overlap helpers
+    group_icons.dart        bundled SVG group icon catalog
+    filter_state.dart       persisted Summary/Debts filter models + JSON
   l10n/strings.dart         typed Indonesian + English strings
   state/providers.dart      Riverpod providers
   ui/
     hum_tokens.dart         Hum palette, Hallmark stamp and paper stocks
     hum.dart                grain, torn edges, tape, pressable card stock, pills
     theme.dart              Material theme built from Hum tokens + Chillax
-    widgets.dart            header, cards, group monogram marks, Date buttons, sheets
+    widgets.dart            header, cards, group marks, date buttons, sheets
+    filter_panel.dart       shared top-down filter panel + date range presets
+    attachment_view.dart    attachment thumbnails/chips + image preview page
     splash_screen.dart      branded splash with logo + Broke Buddy wordmark
     expense_debt.dart       live linked-debt status pills and lookup helpers
     ...                     screens and feature sheets
 assets/
   branding/app_logo.png     cropped cut-paper logo used in-app and for icons
+  icons/groups/*.svg        bundled group icon set
   fonts/                    Chillax-Medium.ttf, Chillax-Semibold.ttf
   broke-buddy-logo.png      original source logo artwork
 test/
   parser_test.dart          parser grammar and formats
-  ledger_service_test.dart  periods, budgets, debts, backup, CSV
+  ledger_service_test.dart  periods, budgets, debts, attachments, backup, CSV
+  attachment_processor_test.dart image resize/JPEG compression checks
   widget_test.dart          end-to-end UI flows at a 390x844 viewport
 ```
 

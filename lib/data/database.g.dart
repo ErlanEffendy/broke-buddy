@@ -75,6 +75,17 @@ class $ExpenseGroupsTable extends ExpenseGroups
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _iconKeyMeta = const VerificationMeta(
+    'iconKey',
+  );
+  @override
+  late final GeneratedColumn<String> iconKey = GeneratedColumn<String>(
+    'icon_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sortOrderMeta = const VerificationMeta(
     'sortOrder',
   );
@@ -128,6 +139,7 @@ class $ExpenseGroupsTable extends ExpenseGroups
     colorValue,
     scheduleType,
     cycleStartDate,
+    iconKey,
     sortOrder,
     archivedAt,
     createdAt,
@@ -188,6 +200,12 @@ class $ExpenseGroupsTable extends ExpenseGroups
           data['cycle_start_date']!,
           _cycleStartDateMeta,
         ),
+      );
+    }
+    if (data.containsKey('icon_key')) {
+      context.handle(
+        _iconKeyMeta,
+        iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta),
       );
     }
     if (data.containsKey('sort_order')) {
@@ -251,6 +269,10 @@ class $ExpenseGroupsTable extends ExpenseGroups
         DriftSqlType.string,
         data['${effectivePrefix}cycle_start_date'],
       ),
+      iconKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon_key'],
+      ),
       sortOrder: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
@@ -288,6 +310,10 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
   /// Anchor cycle start date (`yyyy-MM-dd`) for `monthly` groups. Periods
   /// repeat from this date with automatic end dates.
   final String? cycleStartDate;
+
+  /// Key of a bundled SVG icon under `assets/icons/groups/`. Null falls back
+  /// to the group's initial-letter tile.
+  final String? iconKey;
   final int sortOrder;
   final DateTime? archivedAt;
   final DateTime createdAt;
@@ -299,6 +325,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     required this.colorValue,
     required this.scheduleType,
     this.cycleStartDate,
+    this.iconKey,
     required this.sortOrder,
     this.archivedAt,
     required this.createdAt,
@@ -314,6 +341,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     map['schedule_type'] = Variable<String>(scheduleType);
     if (!nullToAbsent || cycleStartDate != null) {
       map['cycle_start_date'] = Variable<String>(cycleStartDate);
+    }
+    if (!nullToAbsent || iconKey != null) {
+      map['icon_key'] = Variable<String>(iconKey);
     }
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || archivedAt != null) {
@@ -334,6 +364,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       cycleStartDate: cycleStartDate == null && nullToAbsent
           ? const Value.absent()
           : Value(cycleStartDate),
+      iconKey: iconKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(iconKey),
       sortOrder: Value(sortOrder),
       archivedAt: archivedAt == null && nullToAbsent
           ? const Value.absent()
@@ -355,6 +388,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       colorValue: serializer.fromJson<int>(json['colorValue']),
       scheduleType: serializer.fromJson<String>(json['scheduleType']),
       cycleStartDate: serializer.fromJson<String?>(json['cycleStartDate']),
+      iconKey: serializer.fromJson<String?>(json['iconKey']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       archivedAt: serializer.fromJson<DateTime?>(json['archivedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -371,6 +405,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       'colorValue': serializer.toJson<int>(colorValue),
       'scheduleType': serializer.toJson<String>(scheduleType),
       'cycleStartDate': serializer.toJson<String?>(cycleStartDate),
+      'iconKey': serializer.toJson<String?>(iconKey),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'archivedAt': serializer.toJson<DateTime?>(archivedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -385,6 +420,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     int? colorValue,
     String? scheduleType,
     Value<String?> cycleStartDate = const Value.absent(),
+    Value<String?> iconKey = const Value.absent(),
     int? sortOrder,
     Value<DateTime?> archivedAt = const Value.absent(),
     DateTime? createdAt,
@@ -398,6 +434,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     cycleStartDate: cycleStartDate.present
         ? cycleStartDate.value
         : this.cycleStartDate,
+    iconKey: iconKey.present ? iconKey.value : this.iconKey,
     sortOrder: sortOrder ?? this.sortOrder,
     archivedAt: archivedAt.present ? archivedAt.value : this.archivedAt,
     createdAt: createdAt ?? this.createdAt,
@@ -417,6 +454,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       cycleStartDate: data.cycleStartDate.present
           ? data.cycleStartDate.value
           : this.cycleStartDate,
+      iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       archivedAt: data.archivedAt.present
           ? data.archivedAt.value
@@ -435,6 +473,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
           ..write('colorValue: $colorValue, ')
           ..write('scheduleType: $scheduleType, ')
           ..write('cycleStartDate: $cycleStartDate, ')
+          ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('archivedAt: $archivedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -451,6 +490,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     colorValue,
     scheduleType,
     cycleStartDate,
+    iconKey,
     sortOrder,
     archivedAt,
     createdAt,
@@ -466,6 +506,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
           other.colorValue == this.colorValue &&
           other.scheduleType == this.scheduleType &&
           other.cycleStartDate == this.cycleStartDate &&
+          other.iconKey == this.iconKey &&
           other.sortOrder == this.sortOrder &&
           other.archivedAt == this.archivedAt &&
           other.createdAt == this.createdAt &&
@@ -479,6 +520,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
   final Value<int> colorValue;
   final Value<String> scheduleType;
   final Value<String?> cycleStartDate;
+  final Value<String?> iconKey;
   final Value<int> sortOrder;
   final Value<DateTime?> archivedAt;
   final Value<DateTime> createdAt;
@@ -491,6 +533,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     this.colorValue = const Value.absent(),
     this.scheduleType = const Value.absent(),
     this.cycleStartDate = const Value.absent(),
+    this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.archivedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -504,6 +547,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     this.colorValue = const Value.absent(),
     required String scheduleType,
     this.cycleStartDate = const Value.absent(),
+    this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.archivedAt = const Value.absent(),
     required DateTime createdAt,
@@ -521,6 +565,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     Expression<int>? colorValue,
     Expression<String>? scheduleType,
     Expression<String>? cycleStartDate,
+    Expression<String>? iconKey,
     Expression<int>? sortOrder,
     Expression<DateTime>? archivedAt,
     Expression<DateTime>? createdAt,
@@ -534,6 +579,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
       if (colorValue != null) 'color_value': colorValue,
       if (scheduleType != null) 'schedule_type': scheduleType,
       if (cycleStartDate != null) 'cycle_start_date': cycleStartDate,
+      if (iconKey != null) 'icon_key': iconKey,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (archivedAt != null) 'archived_at': archivedAt,
       if (createdAt != null) 'created_at': createdAt,
@@ -549,6 +595,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     Value<int>? colorValue,
     Value<String>? scheduleType,
     Value<String?>? cycleStartDate,
+    Value<String?>? iconKey,
     Value<int>? sortOrder,
     Value<DateTime?>? archivedAt,
     Value<DateTime>? createdAt,
@@ -562,6 +609,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
       colorValue: colorValue ?? this.colorValue,
       scheduleType: scheduleType ?? this.scheduleType,
       cycleStartDate: cycleStartDate ?? this.cycleStartDate,
+      iconKey: iconKey ?? this.iconKey,
       sortOrder: sortOrder ?? this.sortOrder,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -591,6 +639,9 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     if (cycleStartDate.present) {
       map['cycle_start_date'] = Variable<String>(cycleStartDate.value);
     }
+    if (iconKey.present) {
+      map['icon_key'] = Variable<String>(iconKey.value);
+    }
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
@@ -618,6 +669,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
           ..write('colorValue: $colorValue, ')
           ..write('scheduleType: $scheduleType, ')
           ..write('cycleStartDate: $cycleStartDate, ')
+          ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('archivedAt: $archivedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -2184,6 +2236,570 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
   }
 }
 
+class $EntryAttachmentsTable extends EntryAttachments
+    with TableInfo<$EntryAttachmentsTable, EntryAttachment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EntryAttachmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entryIdMeta = const VerificationMeta(
+    'entryId',
+  );
+  @override
+  late final GeneratedColumn<String> entryId = GeneratedColumn<String>(
+    'entry_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fileNameMeta = const VerificationMeta(
+    'fileName',
+  );
+  @override
+  late final GeneratedColumn<String> fileName = GeneratedColumn<String>(
+    'file_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _relativePathMeta = const VerificationMeta(
+    'relativePath',
+  );
+  @override
+  late final GeneratedColumn<String> relativePath = GeneratedColumn<String>(
+    'relative_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<int> width = GeneratedColumn<int>(
+    'width',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<int> height = GeneratedColumn<int>(
+    'height',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    entryId,
+    fileName,
+    relativePath,
+    mimeType,
+    sizeBytes,
+    width,
+    height,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'entry_attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EntryAttachment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('entry_id')) {
+      context.handle(
+        _entryIdMeta,
+        entryId.isAcceptableOrUnknown(data['entry_id']!, _entryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entryIdMeta);
+    }
+    if (data.containsKey('file_name')) {
+      context.handle(
+        _fileNameMeta,
+        fileName.isAcceptableOrUnknown(data['file_name']!, _fileNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fileNameMeta);
+    }
+    if (data.containsKey('relative_path')) {
+      context.handle(
+        _relativePathMeta,
+        relativePath.isAcceptableOrUnknown(
+          data['relative_path']!,
+          _relativePathMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_relativePathMeta);
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  EntryAttachment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EntryAttachment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      entryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entry_id'],
+      )!,
+      fileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_name'],
+      )!,
+      relativePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}relative_path'],
+      )!,
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      ),
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}width'],
+      ),
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}height'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $EntryAttachmentsTable createAlias(String alias) {
+    return $EntryAttachmentsTable(attachedDatabase, alias);
+  }
+}
+
+class EntryAttachment extends DataClass implements Insertable<EntryAttachment> {
+  final String id;
+  final String entryId;
+  final String fileName;
+  final String relativePath;
+  final String? mimeType;
+  final int sizeBytes;
+  final int? width;
+  final int? height;
+  final DateTime createdAt;
+  const EntryAttachment({
+    required this.id,
+    required this.entryId,
+    required this.fileName,
+    required this.relativePath,
+    this.mimeType,
+    required this.sizeBytes,
+    this.width,
+    this.height,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['entry_id'] = Variable<String>(entryId);
+    map['file_name'] = Variable<String>(fileName);
+    map['relative_path'] = Variable<String>(relativePath);
+    if (!nullToAbsent || mimeType != null) {
+      map['mime_type'] = Variable<String>(mimeType);
+    }
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    if (!nullToAbsent || width != null) {
+      map['width'] = Variable<int>(width);
+    }
+    if (!nullToAbsent || height != null) {
+      map['height'] = Variable<int>(height);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  EntryAttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return EntryAttachmentsCompanion(
+      id: Value(id),
+      entryId: Value(entryId),
+      fileName: Value(fileName),
+      relativePath: Value(relativePath),
+      mimeType: mimeType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mimeType),
+      sizeBytes: Value(sizeBytes),
+      width: width == null && nullToAbsent
+          ? const Value.absent()
+          : Value(width),
+      height: height == null && nullToAbsent
+          ? const Value.absent()
+          : Value(height),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory EntryAttachment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EntryAttachment(
+      id: serializer.fromJson<String>(json['id']),
+      entryId: serializer.fromJson<String>(json['entryId']),
+      fileName: serializer.fromJson<String>(json['fileName']),
+      relativePath: serializer.fromJson<String>(json['relativePath']),
+      mimeType: serializer.fromJson<String?>(json['mimeType']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      width: serializer.fromJson<int?>(json['width']),
+      height: serializer.fromJson<int?>(json['height']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'entryId': serializer.toJson<String>(entryId),
+      'fileName': serializer.toJson<String>(fileName),
+      'relativePath': serializer.toJson<String>(relativePath),
+      'mimeType': serializer.toJson<String?>(mimeType),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'width': serializer.toJson<int?>(width),
+      'height': serializer.toJson<int?>(height),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  EntryAttachment copyWith({
+    String? id,
+    String? entryId,
+    String? fileName,
+    String? relativePath,
+    Value<String?> mimeType = const Value.absent(),
+    int? sizeBytes,
+    Value<int?> width = const Value.absent(),
+    Value<int?> height = const Value.absent(),
+    DateTime? createdAt,
+  }) => EntryAttachment(
+    id: id ?? this.id,
+    entryId: entryId ?? this.entryId,
+    fileName: fileName ?? this.fileName,
+    relativePath: relativePath ?? this.relativePath,
+    mimeType: mimeType.present ? mimeType.value : this.mimeType,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    width: width.present ? width.value : this.width,
+    height: height.present ? height.value : this.height,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  EntryAttachment copyWithCompanion(EntryAttachmentsCompanion data) {
+    return EntryAttachment(
+      id: data.id.present ? data.id.value : this.id,
+      entryId: data.entryId.present ? data.entryId.value : this.entryId,
+      fileName: data.fileName.present ? data.fileName.value : this.fileName,
+      relativePath: data.relativePath.present
+          ? data.relativePath.value
+          : this.relativePath,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      width: data.width.present ? data.width.value : this.width,
+      height: data.height.present ? data.height.value : this.height,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EntryAttachment(')
+          ..write('id: $id, ')
+          ..write('entryId: $entryId, ')
+          ..write('fileName: $fileName, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    entryId,
+    fileName,
+    relativePath,
+    mimeType,
+    sizeBytes,
+    width,
+    height,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EntryAttachment &&
+          other.id == this.id &&
+          other.entryId == this.entryId &&
+          other.fileName == this.fileName &&
+          other.relativePath == this.relativePath &&
+          other.mimeType == this.mimeType &&
+          other.sizeBytes == this.sizeBytes &&
+          other.width == this.width &&
+          other.height == this.height &&
+          other.createdAt == this.createdAt);
+}
+
+class EntryAttachmentsCompanion extends UpdateCompanion<EntryAttachment> {
+  final Value<String> id;
+  final Value<String> entryId;
+  final Value<String> fileName;
+  final Value<String> relativePath;
+  final Value<String?> mimeType;
+  final Value<int> sizeBytes;
+  final Value<int?> width;
+  final Value<int?> height;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const EntryAttachmentsCompanion({
+    this.id = const Value.absent(),
+    this.entryId = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.relativePath = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.width = const Value.absent(),
+    this.height = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EntryAttachmentsCompanion.insert({
+    required String id,
+    required String entryId,
+    required String fileName,
+    required String relativePath,
+    this.mimeType = const Value.absent(),
+    required int sizeBytes,
+    this.width = const Value.absent(),
+    this.height = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       entryId = Value(entryId),
+       fileName = Value(fileName),
+       relativePath = Value(relativePath),
+       sizeBytes = Value(sizeBytes),
+       createdAt = Value(createdAt);
+  static Insertable<EntryAttachment> custom({
+    Expression<String>? id,
+    Expression<String>? entryId,
+    Expression<String>? fileName,
+    Expression<String>? relativePath,
+    Expression<String>? mimeType,
+    Expression<int>? sizeBytes,
+    Expression<int>? width,
+    Expression<int>? height,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (entryId != null) 'entry_id': entryId,
+      if (fileName != null) 'file_name': fileName,
+      if (relativePath != null) 'relative_path': relativePath,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (width != null) 'width': width,
+      if (height != null) 'height': height,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EntryAttachmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? entryId,
+    Value<String>? fileName,
+    Value<String>? relativePath,
+    Value<String?>? mimeType,
+    Value<int>? sizeBytes,
+    Value<int?>? width,
+    Value<int?>? height,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return EntryAttachmentsCompanion(
+      id: id ?? this.id,
+      entryId: entryId ?? this.entryId,
+      fileName: fileName ?? this.fileName,
+      relativePath: relativePath ?? this.relativePath,
+      mimeType: mimeType ?? this.mimeType,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (entryId.present) {
+      map['entry_id'] = Variable<String>(entryId.value);
+    }
+    if (fileName.present) {
+      map['file_name'] = Variable<String>(fileName.value);
+    }
+    if (relativePath.present) {
+      map['relative_path'] = Variable<String>(relativePath.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<int>(width.value);
+    }
+    if (height.present) {
+      map['height'] = Variable<int>(height.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EntryAttachmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('entryId: $entryId, ')
+          ..write('fileName: $fileName, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PeopleTable extends People with TableInfo<$PeopleTable, Person> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -3578,6 +4194,18 @@ class $ChatMessagesTable extends ChatMessages
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _orderKeyMeta = const VerificationMeta(
+    'orderKey',
+  );
+  @override
+  late final GeneratedColumn<int> orderKey = GeneratedColumn<int>(
+    'order_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3596,6 +4224,7 @@ class $ChatMessagesTable extends ChatMessages
     kind,
     body,
     payload,
+    orderKey,
     createdAt,
   ];
   @override
@@ -3643,6 +4272,12 @@ class $ChatMessagesTable extends ChatMessages
         payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
       );
     }
+    if (data.containsKey('order_key')) {
+      context.handle(
+        _orderKeyMeta,
+        orderKey.isAcceptableOrUnknown(data['order_key']!, _orderKeyMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3680,6 +4315,10 @@ class $ChatMessagesTable extends ChatMessages
         DriftSqlType.string,
         data['${effectivePrefix}payload'],
       ),
+      orderKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order_key'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3703,6 +4342,10 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
   final String kind;
   final String body;
   final String? payload;
+
+  /// Strictly increasing insertion order so windowed/paginated chat queries
+  /// stay deterministic when timestamps share a second.
+  final int orderKey;
   final DateTime createdAt;
   const ChatMessage({
     required this.id,
@@ -3710,6 +4353,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
     required this.kind,
     required this.body,
     this.payload,
+    required this.orderKey,
     required this.createdAt,
   });
   @override
@@ -3722,6 +4366,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
     if (!nullToAbsent || payload != null) {
       map['payload'] = Variable<String>(payload);
     }
+    map['order_key'] = Variable<int>(orderKey);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -3735,6 +4380,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
       payload: payload == null && nullToAbsent
           ? const Value.absent()
           : Value(payload),
+      orderKey: Value(orderKey),
       createdAt: Value(createdAt),
     );
   }
@@ -3750,6 +4396,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
       kind: serializer.fromJson<String>(json['kind']),
       body: serializer.fromJson<String>(json['body']),
       payload: serializer.fromJson<String?>(json['payload']),
+      orderKey: serializer.fromJson<int>(json['orderKey']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -3762,6 +4409,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
       'kind': serializer.toJson<String>(kind),
       'body': serializer.toJson<String>(body),
       'payload': serializer.toJson<String?>(payload),
+      'orderKey': serializer.toJson<int>(orderKey),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -3772,6 +4420,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
     String? kind,
     String? body,
     Value<String?> payload = const Value.absent(),
+    int? orderKey,
     DateTime? createdAt,
   }) => ChatMessage(
     id: id ?? this.id,
@@ -3779,6 +4428,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
     kind: kind ?? this.kind,
     body: body ?? this.body,
     payload: payload.present ? payload.value : this.payload,
+    orderKey: orderKey ?? this.orderKey,
     createdAt: createdAt ?? this.createdAt,
   );
   ChatMessage copyWithCompanion(ChatMessagesCompanion data) {
@@ -3788,6 +4438,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
       kind: data.kind.present ? data.kind.value : this.kind,
       body: data.body.present ? data.body.value : this.body,
       payload: data.payload.present ? data.payload.value : this.payload,
+      orderKey: data.orderKey.present ? data.orderKey.value : this.orderKey,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -3800,13 +4451,15 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
           ..write('kind: $kind, ')
           ..write('body: $body, ')
           ..write('payload: $payload, ')
+          ..write('orderKey: $orderKey, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, role, kind, body, payload, createdAt);
+  int get hashCode =>
+      Object.hash(id, role, kind, body, payload, orderKey, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3816,6 +4469,7 @@ class ChatMessage extends DataClass implements Insertable<ChatMessage> {
           other.kind == this.kind &&
           other.body == this.body &&
           other.payload == this.payload &&
+          other.orderKey == this.orderKey &&
           other.createdAt == this.createdAt);
 }
 
@@ -3825,6 +4479,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
   final Value<String> kind;
   final Value<String> body;
   final Value<String?> payload;
+  final Value<int> orderKey;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const ChatMessagesCompanion({
@@ -3833,6 +4488,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
     this.kind = const Value.absent(),
     this.body = const Value.absent(),
     this.payload = const Value.absent(),
+    this.orderKey = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3842,6 +4498,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
     required String kind,
     this.body = const Value.absent(),
     this.payload = const Value.absent(),
+    this.orderKey = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -3854,6 +4511,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
     Expression<String>? kind,
     Expression<String>? body,
     Expression<String>? payload,
+    Expression<int>? orderKey,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -3863,6 +4521,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
       if (kind != null) 'kind': kind,
       if (body != null) 'body': body,
       if (payload != null) 'payload': payload,
+      if (orderKey != null) 'order_key': orderKey,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3874,6 +4533,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
     Value<String>? kind,
     Value<String>? body,
     Value<String?>? payload,
+    Value<int>? orderKey,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -3883,6 +4543,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
       kind: kind ?? this.kind,
       body: body ?? this.body,
       payload: payload ?? this.payload,
+      orderKey: orderKey ?? this.orderKey,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3906,6 +4567,9 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
     if (payload.present) {
       map['payload'] = Variable<String>(payload.value);
     }
+    if (orderKey.present) {
+      map['order_key'] = Variable<int>(orderKey.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3923,6 +4587,7 @@ class ChatMessagesCompanion extends UpdateCompanion<ChatMessage> {
           ..write('kind: $kind, ')
           ..write('body: $body, ')
           ..write('payload: $payload, ')
+          ..write('orderKey: $orderKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4145,6 +4810,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $GroupAliasesTable groupAliases = $GroupAliasesTable(this);
   late final $GroupPeriodsTable groupPeriods = $GroupPeriodsTable(this);
   late final $LedgerEntriesTable ledgerEntries = $LedgerEntriesTable(this);
+  late final $EntryAttachmentsTable entryAttachments = $EntryAttachmentsTable(
+    this,
+  );
   late final $PeopleTable people = $PeopleTable(this);
   late final $DebtsTable debts = $DebtsTable(this);
   late final $DebtLedgerEntriesTable debtLedgerEntries =
@@ -4160,6 +4828,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     groupAliases,
     groupPeriods,
     ledgerEntries,
+    entryAttachments,
     people,
     debts,
     debtLedgerEntries,
@@ -4176,6 +4845,7 @@ typedef $$ExpenseGroupsTableCreateCompanionBuilder =
       Value<int> colorValue,
       required String scheduleType,
       Value<String?> cycleStartDate,
+      Value<String?> iconKey,
       Value<int> sortOrder,
       Value<DateTime?> archivedAt,
       required DateTime createdAt,
@@ -4190,6 +4860,7 @@ typedef $$ExpenseGroupsTableUpdateCompanionBuilder =
       Value<int> colorValue,
       Value<String> scheduleType,
       Value<String?> cycleStartDate,
+      Value<String?> iconKey,
       Value<int> sortOrder,
       Value<DateTime?> archivedAt,
       Value<DateTime> createdAt,
@@ -4233,6 +4904,11 @@ class $$ExpenseGroupsTableFilterComposer
 
   ColumnFilters<String> get cycleStartDate => $composableBuilder(
     column: $table.cycleStartDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4296,6 +4972,11 @@ class $$ExpenseGroupsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
     builder: (column) => ColumnOrderings(column),
@@ -4350,6 +5031,9 @@ class $$ExpenseGroupsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get iconKey =>
+      $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
@@ -4402,6 +5086,7 @@ class $$ExpenseGroupsTableTableManager
                 Value<int> colorValue = const Value.absent(),
                 Value<String> scheduleType = const Value.absent(),
                 Value<String?> cycleStartDate = const Value.absent(),
+                Value<String?> iconKey = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<DateTime?> archivedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -4414,6 +5099,7 @@ class $$ExpenseGroupsTableTableManager
                 colorValue: colorValue,
                 scheduleType: scheduleType,
                 cycleStartDate: cycleStartDate,
+                iconKey: iconKey,
                 sortOrder: sortOrder,
                 archivedAt: archivedAt,
                 createdAt: createdAt,
@@ -4428,6 +5114,7 @@ class $$ExpenseGroupsTableTableManager
                 Value<int> colorValue = const Value.absent(),
                 required String scheduleType,
                 Value<String?> cycleStartDate = const Value.absent(),
+                Value<String?> iconKey = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<DateTime?> archivedAt = const Value.absent(),
                 required DateTime createdAt,
@@ -4440,6 +5127,7 @@ class $$ExpenseGroupsTableTableManager
                 colorValue: colorValue,
                 scheduleType: scheduleType,
                 cycleStartDate: cycleStartDate,
+                iconKey: iconKey,
                 sortOrder: sortOrder,
                 archivedAt: archivedAt,
                 createdAt: createdAt,
@@ -5250,6 +5938,290 @@ typedef $$LedgerEntriesTableProcessedTableManager =
       LedgerEntry,
       PrefetchHooks Function()
     >;
+typedef $$EntryAttachmentsTableCreateCompanionBuilder =
+    EntryAttachmentsCompanion Function({
+      required String id,
+      required String entryId,
+      required String fileName,
+      required String relativePath,
+      Value<String?> mimeType,
+      required int sizeBytes,
+      Value<int?> width,
+      Value<int?> height,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$EntryAttachmentsTableUpdateCompanionBuilder =
+    EntryAttachmentsCompanion Function({
+      Value<String> id,
+      Value<String> entryId,
+      Value<String> fileName,
+      Value<String> relativePath,
+      Value<String?> mimeType,
+      Value<int> sizeBytes,
+      Value<int?> width,
+      Value<int?> height,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$EntryAttachmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $EntryAttachmentsTable> {
+  $$EntryAttachmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entryId => $composableBuilder(
+    column: $table.entryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$EntryAttachmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $EntryAttachmentsTable> {
+  $$EntryAttachmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entryId => $composableBuilder(
+    column: $table.entryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$EntryAttachmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $EntryAttachmentsTable> {
+  $$EntryAttachmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get entryId =>
+      $composableBuilder(column: $table.entryId, builder: (column) => column);
+
+  GeneratedColumn<String> get fileName =>
+      $composableBuilder(column: $table.fileName, builder: (column) => column);
+
+  GeneratedColumn<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<int> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumn<int> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$EntryAttachmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $EntryAttachmentsTable,
+          EntryAttachment,
+          $$EntryAttachmentsTableFilterComposer,
+          $$EntryAttachmentsTableOrderingComposer,
+          $$EntryAttachmentsTableAnnotationComposer,
+          $$EntryAttachmentsTableCreateCompanionBuilder,
+          $$EntryAttachmentsTableUpdateCompanionBuilder,
+          (
+            EntryAttachment,
+            BaseReferences<
+              _$AppDatabase,
+              $EntryAttachmentsTable,
+              EntryAttachment
+            >,
+          ),
+          EntryAttachment,
+          PrefetchHooks Function()
+        > {
+  $$EntryAttachmentsTableTableManager(
+    _$AppDatabase db,
+    $EntryAttachmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EntryAttachmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EntryAttachmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EntryAttachmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> entryId = const Value.absent(),
+                Value<String> fileName = const Value.absent(),
+                Value<String> relativePath = const Value.absent(),
+                Value<String?> mimeType = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<int?> width = const Value.absent(),
+                Value<int?> height = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EntryAttachmentsCompanion(
+                id: id,
+                entryId: entryId,
+                fileName: fileName,
+                relativePath: relativePath,
+                mimeType: mimeType,
+                sizeBytes: sizeBytes,
+                width: width,
+                height: height,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String entryId,
+                required String fileName,
+                required String relativePath,
+                Value<String?> mimeType = const Value.absent(),
+                required int sizeBytes,
+                Value<int?> width = const Value.absent(),
+                Value<int?> height = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => EntryAttachmentsCompanion.insert(
+                id: id,
+                entryId: entryId,
+                fileName: fileName,
+                relativePath: relativePath,
+                mimeType: mimeType,
+                sizeBytes: sizeBytes,
+                width: width,
+                height: height,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$EntryAttachmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $EntryAttachmentsTable,
+      EntryAttachment,
+      $$EntryAttachmentsTableFilterComposer,
+      $$EntryAttachmentsTableOrderingComposer,
+      $$EntryAttachmentsTableAnnotationComposer,
+      $$EntryAttachmentsTableCreateCompanionBuilder,
+      $$EntryAttachmentsTableUpdateCompanionBuilder,
+      (
+        EntryAttachment,
+        BaseReferences<_$AppDatabase, $EntryAttachmentsTable, EntryAttachment>,
+      ),
+      EntryAttachment,
+      PrefetchHooks Function()
+    >;
 typedef $$PeopleTableCreateCompanionBuilder =
     PeopleCompanion Function({
       required String id,
@@ -5952,6 +6924,7 @@ typedef $$ChatMessagesTableCreateCompanionBuilder =
       required String kind,
       Value<String> body,
       Value<String?> payload,
+      Value<int> orderKey,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -5962,6 +6935,7 @@ typedef $$ChatMessagesTableUpdateCompanionBuilder =
       Value<String> kind,
       Value<String> body,
       Value<String?> payload,
+      Value<int> orderKey,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -5997,6 +6971,11 @@ class $$ChatMessagesTableFilterComposer
 
   ColumnFilters<String> get payload => $composableBuilder(
     column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get orderKey => $composableBuilder(
+    column: $table.orderKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6040,6 +7019,11 @@ class $$ChatMessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get orderKey => $composableBuilder(
+    column: $table.orderKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6069,6 +7053,9 @@ class $$ChatMessagesTableAnnotationComposer
 
   GeneratedColumn<String> get payload =>
       $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get orderKey =>
+      $composableBuilder(column: $table.orderKey, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -6110,6 +7097,7 @@ class $$ChatMessagesTableTableManager
                 Value<String> kind = const Value.absent(),
                 Value<String> body = const Value.absent(),
                 Value<String?> payload = const Value.absent(),
+                Value<int> orderKey = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChatMessagesCompanion(
@@ -6118,6 +7106,7 @@ class $$ChatMessagesTableTableManager
                 kind: kind,
                 body: body,
                 payload: payload,
+                orderKey: orderKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -6128,6 +7117,7 @@ class $$ChatMessagesTableTableManager
                 required String kind,
                 Value<String> body = const Value.absent(),
                 Value<String?> payload = const Value.absent(),
+                Value<int> orderKey = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => ChatMessagesCompanion.insert(
@@ -6136,6 +7126,7 @@ class $$ChatMessagesTableTableManager
                 kind: kind,
                 body: body,
                 payload: payload,
+                orderKey: orderKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -6315,6 +7306,8 @@ class $AppDatabaseManager {
       $$GroupPeriodsTableTableManager(_db, _db.groupPeriods);
   $$LedgerEntriesTableTableManager get ledgerEntries =>
       $$LedgerEntriesTableTableManager(_db, _db.ledgerEntries);
+  $$EntryAttachmentsTableTableManager get entryAttachments =>
+      $$EntryAttachmentsTableTableManager(_db, _db.entryAttachments);
   $$PeopleTableTableManager get people =>
       $$PeopleTableTableManager(_db, _db.people);
   $$DebtsTableTableManager get debts =>

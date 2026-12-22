@@ -349,6 +349,7 @@ class _FormatGroupRow extends StatelessWidget {
             GroupMark(
               name: group.name,
               colorValue: group.colorValue,
+              iconKey: group.iconKey,
               size: 38,
             ),
             const SizedBox(width: 12),

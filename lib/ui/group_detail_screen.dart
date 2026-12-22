@@ -10,6 +10,7 @@ import '../domain/models.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'attachment_view.dart';
 import 'cycle_form_sheet.dart';
 import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
@@ -157,6 +158,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       note: entry.note,
       personName: status?.personName,
       debtDirection: status?.direction,
+      attachments: readAttachmentsForEntry(ref, entry.id),
       source: entry.source,
     );
     final result = await showEntryFormSheet(
@@ -226,6 +228,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     final entries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
     final aliases = aliasesAsync.valueOrNull ?? const <GroupAlias>[];
     final debtStatuses = watchExpenseDebtStatuses(ref);
+    final attachmentsByEntry = watchAttachmentsByEntry(ref);
     final service = ref.read(ledgerServiceProvider);
     final todayKey = dateKey(service.now);
     final locale = context.localeCode;
@@ -308,6 +311,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 GroupMark(
                   name: group.name,
                   colorValue: group.colorValue,
+                  iconKey: group.iconKey,
                   size: 40,
                 ),
               ],
@@ -500,6 +504,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             entry: periodEntries[i],
                             locale: locale,
                             debtStatus: debtStatuses[periodEntries[i].id],
+                            attachments:
+                                attachmentsByEntry[periodEntries[i].id] ??
+                                    const [],
                             onTap: () => _editEntry(periodEntries[i]),
                           ),
                         ],
@@ -754,6 +761,7 @@ class _EntryRow extends StatelessWidget {
   final LedgerEntry entry;
   final String locale;
   final ExpenseDebtStatus? debtStatus;
+  final List<AttachmentInfo> attachments;
   final VoidCallback onTap;
 
   const _EntryRow({
@@ -761,6 +769,7 @@ class _EntryRow extends StatelessWidget {
     required this.locale,
     required this.onTap,
     this.debtStatus,
+    this.attachments = const [],
   });
 
   @override
@@ -846,6 +855,10 @@ class _EntryRow extends StatelessWidget {
                   if (debtStatus != null) ...[
                     const SizedBox(height: 6),
                     ExpenseDebtPills(status: debtStatus!, dense: true),
+                  ],
+                  if (attachments.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    AttachmentStrip(attachments: attachments, compact: true),
                   ],
                 ],
               ),

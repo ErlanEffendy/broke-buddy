@@ -48,7 +48,12 @@ abstract class AppStrings {
   String get chatNoGroupTitle;
   String get chatSendFailed;
   String get chatReceiptSaved;
+  String get chatReceiptDeleted;
   String get chatFromChatLabel;
+  String get chatToday;
+  String get chatYesterday;
+  String get chatLoadEarlier;
+  String get chatAttachTooltip;
   String chatExampleExpense(String groupTerm);
   String get chatExampleIncome;
   String get chatExampleBorrow;
@@ -138,6 +143,28 @@ abstract class AppStrings {
   String get periodMissingHint;
   String get formGroupRequired;
   String get formAmountRequired;
+  String get formAttachmentsLabel;
+  String get formAttachmentAddPhoto;
+  String get formAttachmentAddFile;
+  String get formAttachmentLimit;
+  String get formAttachmentProcessing;
+
+  // Filters
+  String get filterTitle;
+  String get filterReset;
+  String get filterApply;
+  String get filterDateLabel;
+  String get filterSortLabel;
+  String get filterAllTime;
+  String get summarySortNewest;
+  String get summarySortOldest;
+  String get summarySortLargest;
+  String get debtsSortLargest;
+  String get debtsSortSmallest;
+  String get debtsSortNewestActivity;
+  String get debtsSortOldestActivity;
+  String get debtsSortName;
+  String debtsAsOfLabel(String date);
 
   // Groups
   String get groupsSubtitle;
@@ -194,6 +221,8 @@ abstract class AppStrings {
   String get groupNameLabel;
   String get groupNameHint;
   String get groupEmojiLabel;
+  String get groupIconLabel;
+  String get groupIconNone;
   String get groupColorLabel;
   String get groupAliasesLabel;
   String get groupAliasesHint;
@@ -236,6 +265,7 @@ abstract class AppStrings {
   String get rangeCustom;
   String get summaryExpense;
   String get summaryIncome;
+  String get summaryGross;
   String get summaryNet;
   String get summaryByGroup;
   String get summaryEntries;
@@ -334,7 +364,7 @@ class IdStrings extends AppStrings {
 
   // Chat
   @override
-  String get chatSubtitle => 'Catat cepat, tetap jelas.';
+  String get chatSubtitle => 'Temen curhat keuanganmu.';
   @override
   String get chatEmptyTitle => 'Mau catat apa hari ini?';
   @override
@@ -377,7 +407,17 @@ class IdStrings extends AppStrings {
   @override
   String get chatReceiptSaved => 'Tersimpan';
   @override
+  String get chatReceiptDeleted => 'Dihapus';
+  @override
   String get chatFromChatLabel => 'dari Chat';
+  @override
+  String get chatToday => 'Hari ini';
+  @override
+  String get chatYesterday => 'Kemarin';
+  @override
+  String get chatLoadEarlier => 'Muat pesan lama';
+  @override
+  String get chatAttachTooltip => 'Lampirkan foto atau file';
   @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm nasi padang';
   @override
@@ -508,6 +548,10 @@ class IdStrings extends AppStrings {
         'entryNotFound' => 'Catatan tidak ditemukan.',
         'typeChangeUnsupported' => 'Jenis catatan tidak bisa diubah saat edit.',
         'invalidDraft' => 'Data belum lengkap. Periksa kembali.',
+        'attachmentTooLarge' =>
+          'Lampiran terlalu besar. Maks 10 MB untuk file, 25 MB untuk gambar.',
+        'attachmentInvalid' => 'Lampiran tidak bisa dibaca.',
+        'attachmentCompressFailed' => 'Gambar tidak bisa dikompres.',
         'backupInvalid' => 'File backup tidak dikenali atau rusak.',
         _ => genericError,
       };
@@ -618,6 +662,48 @@ class IdStrings extends AppStrings {
   String get formGroupRequired => 'Pilih grup dulu.';
   @override
   String get formAmountRequired => 'Nominal harus lebih dari 0.';
+  @override
+  String get formAttachmentsLabel => 'Lampiran (opsional)';
+  @override
+  String get formAttachmentAddPhoto => 'Foto';
+  @override
+  String get formAttachmentAddFile => 'File';
+  @override
+  String get formAttachmentLimit => 'Maksimal 3 lampiran per catatan.';
+  @override
+  String get formAttachmentProcessing => 'Memproses lampiran…';
+
+  // Filters
+  @override
+  String get filterTitle => 'Filter';
+  @override
+  String get filterReset => 'Reset';
+  @override
+  String get filterApply => 'Terapkan';
+  @override
+  String get filterDateLabel => 'Tanggal';
+  @override
+  String get filterSortLabel => 'Urutkan';
+  @override
+  String get filterAllTime => 'Semua waktu';
+  @override
+  String get summarySortNewest => 'Terbaru dulu';
+  @override
+  String get summarySortOldest => 'Terlama dulu';
+  @override
+  String get summarySortLargest => 'Nominal terbesar';
+  @override
+  String get debtsSortLargest => 'Sisa terbesar';
+  @override
+  String get debtsSortSmallest => 'Sisa terkecil';
+  @override
+  String get debtsSortNewestActivity => 'Aktivitas terbaru';
+  @override
+  String get debtsSortOldestActivity => 'Aktivitas terlama';
+  @override
+  String get debtsSortName => 'Nama A–Z';
+  @override
+  String debtsAsOfLabel(String date) => 'Per $date';
 
   // Groups
   @override
@@ -728,6 +814,10 @@ class IdStrings extends AppStrings {
   @override
   String get groupEmojiLabel => 'Emoji';
   @override
+  String get groupIconLabel => 'Ikon grup';
+  @override
+  String get groupIconNone => 'Huruf awal';
+  @override
   String get groupColorLabel => 'Warna';
   @override
   String get groupAliasesLabel => 'Alias chat';
@@ -812,6 +902,8 @@ class IdStrings extends AppStrings {
   String get summaryExpense => 'Pengeluaran';
   @override
   String get summaryIncome => 'Pemasukan';
+  @override
+  String get summaryGross => 'Arus kotor';
   @override
   String get summaryNet => 'Arus bersih';
   @override
@@ -977,7 +1069,7 @@ class EnStrings extends AppStrings {
 
   // Chat
   @override
-  String get chatSubtitle => 'Capture fast, stay clear.';
+  String get chatSubtitle => 'Your money confidant.';
   @override
   String get chatEmptyTitle => 'What are you logging today?';
   @override
@@ -1020,7 +1112,17 @@ class EnStrings extends AppStrings {
   @override
   String get chatReceiptSaved => 'Saved';
   @override
+  String get chatReceiptDeleted => 'Deleted';
+  @override
   String get chatFromChatLabel => 'from Chat';
+  @override
+  String get chatToday => 'Today';
+  @override
+  String get chatYesterday => 'Yesterday';
+  @override
+  String get chatLoadEarlier => 'Load earlier messages';
+  @override
+  String get chatAttachTooltip => 'Attach photo or file';
   @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm lunch';
   @override
@@ -1151,6 +1253,10 @@ class EnStrings extends AppStrings {
         'entryNotFound' => 'Entry not found.',
         'typeChangeUnsupported' => 'Entry type cannot be changed while editing.',
         'invalidDraft' => 'Some data is missing. Please check again.',
+        'attachmentTooLarge' =>
+          'Attachment is too large. Max 10 MB for files, 25 MB for images.',
+        'attachmentInvalid' => 'Attachment could not be read.',
+        'attachmentCompressFailed' => 'Image could not be compressed.',
         'backupInvalid' => 'Backup file is not recognised or is damaged.',
         _ => genericError,
       };
@@ -1261,6 +1367,48 @@ class EnStrings extends AppStrings {
   String get formGroupRequired => 'Select a group first.';
   @override
   String get formAmountRequired => 'Amount must be greater than 0.';
+  @override
+  String get formAttachmentsLabel => 'Attachments (optional)';
+  @override
+  String get formAttachmentAddPhoto => 'Photo';
+  @override
+  String get formAttachmentAddFile => 'File';
+  @override
+  String get formAttachmentLimit => 'Up to 3 attachments per entry.';
+  @override
+  String get formAttachmentProcessing => 'Processing attachment…';
+
+  // Filters
+  @override
+  String get filterTitle => 'Filter';
+  @override
+  String get filterReset => 'Reset';
+  @override
+  String get filterApply => 'Apply';
+  @override
+  String get filterDateLabel => 'Date';
+  @override
+  String get filterSortLabel => 'Sort by';
+  @override
+  String get filterAllTime => 'All time';
+  @override
+  String get summarySortNewest => 'Newest first';
+  @override
+  String get summarySortOldest => 'Oldest first';
+  @override
+  String get summarySortLargest => 'Largest amount';
+  @override
+  String get debtsSortLargest => 'Largest balance';
+  @override
+  String get debtsSortSmallest => 'Smallest balance';
+  @override
+  String get debtsSortNewestActivity => 'Newest activity';
+  @override
+  String get debtsSortOldestActivity => 'Oldest activity';
+  @override
+  String get debtsSortName => 'Name A–Z';
+  @override
+  String debtsAsOfLabel(String date) => 'As of $date';
 
   // Groups
   @override
@@ -1371,6 +1519,10 @@ class EnStrings extends AppStrings {
   @override
   String get groupEmojiLabel => 'Emoji';
   @override
+  String get groupIconLabel => 'Group icon';
+  @override
+  String get groupIconNone => 'Initial letter';
+  @override
   String get groupColorLabel => 'Colour';
   @override
   String get groupAliasesLabel => 'Chat aliases';
@@ -1455,6 +1607,8 @@ class EnStrings extends AppStrings {
   String get summaryExpense => 'Expenses';
   @override
   String get summaryIncome => 'Income';
+  @override
+  String get summaryGross => 'Gross flow';
   @override
   String get summaryNet => 'Net flow';
   @override

@@ -101,10 +101,31 @@ final DateFormat _dayMonthId = DateFormat('d MMM', 'id_ID');
 final DateFormat _dayMonthEn = DateFormat('d MMM', 'en_US');
 final DateFormat _monthShortId = DateFormat('MMM', 'id_ID');
 final DateFormat _monthShortEn = DateFormat('MMM', 'en_US');
+final DateFormat _longDateId = DateFormat('d MMMM yyyy', 'id_ID');
+final DateFormat _longDateEn = DateFormat('d MMMM yyyy', 'en_US');
 
 String formatDate(String dateKeyValue, String locale) {
   final date = parseDateKey(dateKeyValue);
   return locale == 'id' ? _shortDateId.format(date) : _shortDateEn.format(date);
+}
+
+/// Long localized date: `21 December 2026` / `21 Desember 2026`.
+String formatDateLong(String dateKeyValue, String locale) {
+  final date = parseDateKey(dateKeyValue);
+  return locale == 'id'
+      ? _longDateId.format(date)
+      : _longDateEn.format(date);
+}
+
+/// Compact file size for attachment chips.
+String formatFileSize(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  final kb = bytes / 1024;
+  if (kb < 1024) {
+    return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
+  }
+  final mb = kb / 1024;
+  return '${mb.toStringAsFixed(1)} MB';
 }
 
 String formatMonthYear(DateTime date, String locale) =>

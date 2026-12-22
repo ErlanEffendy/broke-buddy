@@ -21,6 +21,10 @@ class ExpenseGroups extends Table {
   /// repeat from this date with automatic end dates.
   TextColumn get cycleStartDate => text().nullable()();
 
+  /// Key of a bundled SVG icon under `assets/icons/groups/`. Null falls back
+  /// to the group's initial-letter tile.
+  TextColumn get iconKey => text().nullable()();
+
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   DateTimeColumn get archivedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
@@ -98,6 +102,22 @@ class LedgerEntries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Local files attached to expense entries.
+class EntryAttachments extends Table {
+  TextColumn get id => text()();
+  TextColumn get entryId => text()();
+  TextColumn get fileName => text()();
+  TextColumn get relativePath => text()();
+  TextColumn get mimeType => text().nullable()();
+  IntColumn get sizeBytes => integer()();
+  IntColumn get width => integer().nullable()();
+  IntColumn get height => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('Person')
 class People extends Table {
   TextColumn get id => text()();
@@ -169,6 +189,10 @@ class ChatMessages extends Table {
   TextColumn get kind => text()();
   TextColumn get body => text().withDefault(const Constant(''))();
   TextColumn get payload => text().nullable()();
+
+  /// Strictly increasing insertion order so windowed/paginated chat queries
+  /// stay deterministic when timestamps share a second.
+  IntColumn get orderKey => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
 
   @override
@@ -189,6 +213,7 @@ class AppSettings extends Table {
     GroupAliases,
     GroupPeriods,
     LedgerEntries,
+    EntryAttachments,
     People,
     Debts,
     DebtLedgerEntries,
@@ -200,7 +225,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -217,6 +242,7 @@ class AppDatabase extends _$AppDatabase {
               'debt_ledger_entries',
               'debts',
               'people',
+              'entry_attachments',
               'ledger_entries',
               'group_periods',
               'group_aliases',
@@ -227,15 +253,22 @@ class AppDatabase extends _$AppDatabase {
               await customStatement('DROP TABLE IF EXISTS $table');
             }
             await m.createAll();
-          } else if (from < 3) {
-            await m.addColumn(
-              debtLedgerEntries,
-              debtLedgerEntries.expenseId,
-            );
-            await m.addColumn(
-              debtLedgerEntries,
-              debtLedgerEntries.orderKey,
-            );
+          } else {
+            if (from < 3) {
+              await m.addColumn(
+                debtLedgerEntries,
+                debtLedgerEntries.expenseId,
+              );
+              await m.addColumn(
+                debtLedgerEntries,
+                debtLedgerEntries.orderKey,
+              );
+            }
+            if (from < 4) {
+              await m.addColumn(expenseGroups, expenseGroups.iconKey);
+              await m.addColumn(chatMessages, chatMessages.orderKey);
+              await m.createTable(entryAttachments);
+            }
           }
         },
       );
@@ -276,6 +309,18 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  Stream<List<LedgerEntry>> watchAllLedgerEntries() {
+    return (select(ledgerEntries)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.occurredOn, mode: OrderingMode.desc),
+            (t) => OrderingTerm(
+                  expression: t.createdAt,
+                  mode: OrderingMode.desc,
+                ),
+          ]))
+        .watch();
+  }
+
   Stream<List<Person>> watchPeople() {
     return (select(people)
           ..orderBy([(t) => OrderingTerm(expression: t.name)]))
@@ -304,6 +349,28 @@ class AppDatabase extends _$AppDatabase {
     return (select(chatMessages)
           ..orderBy([
             (t) => OrderingTerm(expression: t.createdAt),
+            (t) => OrderingTerm(expression: t.orderKey),
+          ]))
+        .watch();
+  }
+
+  /// Latest [limit] chat messages in chronological (oldest-first) order.
+  Stream<List<ChatMessage>> watchRecentChatMessages(int limit) {
+    return (select(chatMessages)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.orderKey, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .watch()
+        .map((rows) => rows.reversed.toList(growable: false));
+  }
+
+  Stream<List<EntryAttachment>> watchEntryAttachments() {
+    return (select(entryAttachments)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt),
+            (t) => OrderingTerm(expression: t.id),
           ]))
         .watch();
   }
@@ -340,6 +407,7 @@ class AppDatabase extends _$AppDatabase {
       b.deleteAll(debtLedgerEntries);
       b.deleteAll(debts);
       b.deleteAll(people);
+      b.deleteAll(entryAttachments);
       b.deleteAll(ledgerEntries);
       b.deleteAll(groupPeriods);
       b.deleteAll(groupAliases);

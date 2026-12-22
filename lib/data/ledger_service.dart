@@ -4,9 +4,12 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
+import '../domain/filter_state.dart';
+import '../domain/group_icons.dart';
 import '../domain/models.dart';
 import '../domain/parser.dart';
 import '../domain/period_math.dart';
+import 'attachment_store.dart';
 import 'database.dart';
 
 const Uuid _uuid = Uuid();
@@ -27,9 +30,10 @@ const String chatRoleBuddy = 'buddy';
 /// seeding, periods, validation, saving, debts, chat persistence and backup.
 class LedgerService {
   final AppDatabase db;
+  final AttachmentStore? attachments;
   final DateTime Function() _clock;
 
-  LedgerService(this.db, {DateTime Function()? clock})
+  LedgerService(this.db, {DateTime Function()? clock, this.attachments})
       : _clock = clock ?? DateTime.now;
 
   DateTime get now => _clock();
@@ -41,6 +45,7 @@ class LedgerService {
 
   Future<void> ensureSeeded({String languageCode = 'id'}) async {
     if (await db.getSetting('seeded') == 'true') {
+      await _ensureStarterCycleMigration();
       await ensureMonthlyPeriods();
       return;
     }
@@ -51,49 +56,92 @@ class LedgerService {
           emoji: '',
           name: indo ? 'Makan' : 'Food',
           color: 0xFFF7D21A,
+          iconKey: starterIconFood,
           aliases: const ['makan', 'food'],
         ),
         _StarterGroup(
           emoji: '',
           name: 'Transport',
           color: 0xFFC6DFEF,
+          iconKey: starterIconTransport,
           aliases: const ['transport', 'transportasi', 'ojek'],
         ),
         _StarterGroup(
           emoji: '',
           name: indo ? 'Kos' : 'Rent',
           color: 0xFFD4F1D8,
+          iconKey: starterIconHome,
           aliases: const ['kos', 'kost', 'rent'],
         ),
         _StarterGroup(
           emoji: '',
           name: indo ? 'Belanja' : 'Shopping',
           color: 0xFFEFD4A3,
+          iconKey: starterIconShopping,
           aliases: const ['belanja', 'shopping'],
         ),
         _StarterGroup(
           emoji: '',
           name: indo ? 'Lainnya' : 'Misc',
           color: 0xFFE6E1D1,
+          iconKey: starterIconMisc,
           aliases: const ['lainnya', 'lain', 'misc', 'other'],
         ),
       ];
       // Created in reverse so the ascending sortOrder / descending display
       // yields Makan, Transport, Kos, Belanja, Lainnya from top to bottom.
-      final starterAnchor = dateKey(DateTime(now.year, now.month, 1));
+      final starterAnchor = dateKey(
+        mostRecentMonthlyAnchor(now, defaultCycleStartDay),
+      );
       for (final starter in starters.reversed) {
         await createGroup(
           name: starter.name,
           emoji: starter.emoji,
           colorValue: starter.color,
+          iconKey: starter.iconKey,
           scheduleType: scheduleMonthly,
           cycleStartDate: starterAnchor,
           aliases: starter.aliases,
         );
       }
+      await db.upsertSetting('starter_cycle_25', 'true');
     }
     await db.upsertSetting('seeded', 'true');
+    await _ensureStarterCycleMigration();
     await ensureMonthlyPeriods();
+  }
+
+  /// One-time migration moving untouched starter groups from day 1 to the
+  /// default day-25 cycle. User-customised groups are left alone.
+  Future<void> _ensureStarterCycleMigration() async {
+    if (await db.getSetting('starter_cycle_25') == 'true') return;
+    final anchorKey = dateKey(
+      mostRecentMonthlyAnchor(now, defaultCycleStartDay),
+    );
+    final groups = await db.select(db.expenseGroups).get();
+    final aliases = await db.select(db.groupAliases).get();
+    final termsByGroup = <String, Set<String>>{};
+    for (final alias in aliases) {
+      termsByGroup.putIfAbsent(alias.groupId, () => {}).add(alias.alias);
+    }
+    for (final group in groups) {
+      if (group.scheduleType != scheduleMonthly) continue;
+      final key = group.cycleStartDate;
+      if (key == null || !isDateKeyValid(key)) continue;
+      if (parseDateKey(key).day != 1) continue;
+      final terms = termsByGroup[group.id];
+      if (terms == null) continue;
+      final isStarter = _starterAliasSets.any(
+        (set) => set.length == terms.length && set.containsAll(terms),
+      );
+      if (!isStarter) continue;
+      try {
+        await updateMonthlyCycle(group.id, anchorKey);
+      } on LedgerException {
+        // Leave the group untouched if a safe cycle change is not possible.
+      }
+    }
+    await db.upsertSetting('starter_cycle_25', 'true');
   }
 
   // -------------------------------------------------------------------------
@@ -168,6 +216,7 @@ class LedgerService {
     required String name,
     required String emoji,
     required int colorValue,
+    String? iconKey,
     required String scheduleType,
     String? cycleStartDate,
     String? startDate,
@@ -207,6 +256,7 @@ class LedgerService {
               name: cleanName,
               emoji: Value(emoji.trim()),
               colorValue: Value(colorValue),
+              iconKey: Value(_cleanIconKey(iconKey)),
               scheduleType: scheduleType,
               cycleStartDate: Value(
                 scheduleType == scheduleMonthly ? cycleStartDate : null,
@@ -257,11 +307,19 @@ class LedgerService {
     return max + 1;
   }
 
+  String? _cleanIconKey(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    return groupIconAsset(trimmed) == null ? null : trimmed;
+  }
+
   Future<void> updateGroup(
     String groupId, {
     required String name,
     required String emoji,
     required int colorValue,
+    String? iconKey,
     List<String> aliases = const [],
   }) async {
     final group = await getGroup(groupId);
@@ -280,6 +338,7 @@ class LedgerService {
           name: Value(cleanName),
           emoji: Value(emoji.trim()),
           colorValue: Value(colorValue),
+          iconKey: Value(_cleanIconKey(iconKey)),
           updatedAt: Value(timestamp),
         ),
       );
@@ -810,6 +869,7 @@ class LedgerService {
       draft: draft,
       groupName: group?.name,
       groupEmoji: group?.emoji,
+      groupIconKey: group?.iconKey,
       groupColorValue: group?.colorValue,
       periodId: period?.id,
       periodStart: period?.startDate,
@@ -906,11 +966,19 @@ class LedgerService {
           timestamp: timestamp,
         );
       }
+      if (draft.type == EntryType.expense && draft.attachments.isNotEmpty) {
+        await _upsertEntryAttachments(
+          entryId: entryId,
+          attachments: draft.attachments,
+          timestamp: timestamp,
+        );
+      }
       return _SavedDraft(
         draft: draft,
         entryId: entryId,
         groupName: validated.groupName,
         groupEmoji: validated.groupEmoji,
+        groupIconKey: validated.groupIconKey,
         periodId: validated.periodId,
         periodStart: validated.periodStart,
         periodEnd: validated.periodEnd,
@@ -1050,9 +1118,11 @@ class LedgerService {
         note: draft.note.trim(),
         groupName: saved.groupName,
         groupEmoji: saved.groupEmoji,
+        groupIconKey: saved.groupIconKey,
         personName: saved.personName,
         entryId: saved.entryId,
         debtDirection: saved.debtDirection,
+        attachments: draft.attachments,
         budgetAmount: period?.budgetAmount,
         periodSpent: spent,
         periodStart: saved.periodStart,
@@ -1075,6 +1145,62 @@ class LedgerService {
       personName: saved.personName,
       balanceAfter: saved.debtId == null ? null : await _debtBalance(saved.debtId!),
     );
+  }
+
+  Future<void> _upsertEntryAttachments({
+    required String entryId,
+    required List<AttachmentInfo> attachments,
+    required DateTime timestamp,
+  }) async {
+    for (final attachment in attachments) {
+      final existing = await (db.select(db.entryAttachments)
+            ..where((t) => t.id.equals(attachment.id)))
+          .getSingleOrNull();
+      if (existing != null) continue;
+      await db.into(db.entryAttachments).insert(
+            EntryAttachmentsCompanion.insert(
+              id: attachment.id,
+              entryId: entryId,
+              fileName: attachment.fileName,
+              relativePath: attachment.relativePath,
+              mimeType: Value(attachment.mimeType),
+              sizeBytes: attachment.sizeBytes,
+              width: Value(attachment.width),
+              height: Value(attachment.height),
+              createdAt: timestamp,
+            ),
+          );
+    }
+  }
+
+  Future<void> _syncEntryAttachments({
+    required String entryId,
+    required List<AttachmentInfo> attachments,
+    required DateTime timestamp,
+  }) async {
+    final existing = await (db.select(db.entryAttachments)
+          ..where((t) => t.entryId.equals(entryId)))
+        .get();
+    final keepIds = {for (final attachment in attachments) attachment.id};
+    final existingIds = {for (final row in existing) row.id};
+    for (final row in existing) {
+      if (!keepIds.contains(row.id)) {
+        await (db.delete(db.entryAttachments)
+              ..where((t) => t.id.equals(row.id)))
+            .go();
+      }
+    }
+    final newOnes = [
+      for (final attachment in attachments)
+        if (!existingIds.contains(attachment.id)) attachment,
+    ];
+    if (newOnes.isNotEmpty) {
+      await _upsertEntryAttachments(
+        entryId: entryId,
+        attachments: newOnes,
+        timestamp: timestamp,
+      );
+    }
   }
 
   Future<int> _periodSpent(String periodId) async {
@@ -1158,6 +1284,11 @@ class LedgerService {
         ),
       );
       if (!isExpense) return;
+      await _syncEntryAttachments(
+        entryId: entryId,
+        attachments: draft.attachments,
+        timestamp: timestamp,
+      );
 
       if (newDirection == null) {
         if (linked != null) {
@@ -1396,6 +1527,16 @@ class LedgerService {
     if (last != null && !created.isAfter(last.createdAt)) {
       created = last.createdAt.add(const Duration(microseconds: 1));
     }
+    final lastOrder = await (db.select(db.chatMessages)
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.orderKey,
+                  mode: OrderingMode.desc,
+                ),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    final orderKey = (lastOrder?.orderKey ?? 0) + 1;
     final id = _uuid.v4();
     await db.into(db.chatMessages).insert(
           ChatMessagesCompanion.insert(
@@ -1404,6 +1545,7 @@ class LedgerService {
             kind: kind,
             body: Value(body),
             payload: Value(payload),
+            orderKey: Value(orderKey),
             createdAt: created,
           ),
         );
@@ -1451,6 +1593,43 @@ class LedgerService {
   }
 
   // -------------------------------------------------------------------------
+  // Persisted filter preferences
+  // -------------------------------------------------------------------------
+
+  static const String summaryFilterKey = 'filter_summary';
+  static const String debtsFilterKey = 'filter_debts';
+
+  Map<String, dynamic>? _decodeMap(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<SummaryFilterState> loadSummaryFilter() async {
+    final map = _decodeMap(await db.getSetting(summaryFilterKey));
+    if (map == null) return const SummaryFilterState.defaults();
+    return SummaryFilterState.fromJson(map);
+  }
+
+  Future<void> saveSummaryFilter(SummaryFilterState state) {
+    return db.upsertSetting(summaryFilterKey, jsonEncode(state.toJson()));
+  }
+
+  Future<DebtsFilterState> loadDebtsFilter() async {
+    final map = _decodeMap(await db.getSetting(debtsFilterKey));
+    if (map == null) return const DebtsFilterState.defaults();
+    return DebtsFilterState.fromJson(map);
+  }
+
+  Future<void> saveDebtsFilter(DebtsFilterState state) {
+    return db.upsertSetting(debtsFilterKey, jsonEncode(state.toJson()));
+  }
+
+  // -------------------------------------------------------------------------
   // Backup / export / restore
   // -------------------------------------------------------------------------
 
@@ -1459,6 +1638,14 @@ class LedgerService {
     final aliases = await db.select(db.groupAliases).get();
     final periods = await db.select(db.groupPeriods).get();
     final entries = await db.select(db.ledgerEntries).get();
+    final attachmentRows = await db.select(db.entryAttachments).get();
+    final attachmentData = <String, String>{};
+    if (attachments != null) {
+      for (final row in attachmentRows) {
+        final bytes = await attachments!.readBytes(row.relativePath);
+        if (bytes != null) attachmentData[row.id] = base64Encode(bytes);
+      }
+    }
     final people = await db.select(db.people).get();
     final debts = await db.select(db.debts).get();
     final debtEntries = await db.select(db.debtLedgerEntries).get();
@@ -1467,7 +1654,7 @@ class LedgerService {
 
     final data = <String, dynamic>{
       'app': 'broke_buddy',
-      'version': 3,
+      'version': 4,
       'exportedAt': now.toUtc().toIso8601String(),
       'groups': [
         for (final g in groups)
@@ -1476,6 +1663,7 @@ class LedgerService {
             'name': g.name,
             'emoji': g.emoji,
             'colorValue': g.colorValue,
+            'iconKey': g.iconKey,
             'scheduleType': g.scheduleType,
             'cycleStartDate': g.cycleStartDate,
             'sortOrder': g.sortOrder,
@@ -1523,6 +1711,21 @@ class LedgerService {
             'deletedAt': e.deletedAt?.toIso8601String(),
           },
       ],
+      'entryAttachments': [
+        for (final a in attachmentRows)
+          {
+            'id': a.id,
+            'entryId': a.entryId,
+            'fileName': a.fileName,
+            'relativePath': a.relativePath,
+            'mimeType': a.mimeType,
+            'sizeBytes': a.sizeBytes,
+            'width': a.width,
+            'height': a.height,
+            'createdAt': a.createdAt.toIso8601String(),
+            'data': attachmentData[a.id],
+          },
+      ],
       'people': [
         for (final p in people)
           {
@@ -1566,6 +1769,7 @@ class LedgerService {
             'kind': m.kind,
             'body': m.body,
             'payload': m.payload,
+            'orderKey': m.orderKey,
             'createdAt': m.createdAt.toIso8601String(),
           },
       ],
@@ -1608,7 +1812,7 @@ class LedgerService {
     final version = decoded is Map ? decoded['version'] : null;
     if (decoded is! Map<String, dynamic> ||
         decoded['app'] != 'broke_buddy' ||
-        (version != 2 && version != 3)) {
+        (version != 2 && version != 3 && version != 4)) {
       throw const LedgerException('backupInvalid');
     }
 
@@ -1627,6 +1831,7 @@ class LedgerService {
       final aliases = list('aliases');
       final periods = list('periods');
       final entries = list('ledgerEntries');
+      final entryAttachments = list('entryAttachments');
       final people = list('people');
       final debts = list('debts');
       final debtEntries = list('debtEntries');
@@ -1643,6 +1848,7 @@ class LedgerService {
                   name: g['name'] as String,
                   emoji: Value(g['emoji'] as String? ?? ''),
                   colorValue: Value((g['colorValue'] as num?)?.toInt() ?? 0xFF2F6B4F),
+                  iconKey: Value(g['iconKey'] as String?),
                   scheduleType: g['scheduleType'] as String,
                   cycleStartDate: Value(g['cycleStartDate'] as String?),
                   sortOrder: Value((g['sortOrder'] as num?)?.toInt() ?? 0),
@@ -1694,6 +1900,31 @@ class LedgerService {
                 ),
               );
         }
+        for (final a in entryAttachments) {
+          final data = a['data'];
+          final relativePath = a['relativePath'] as String? ?? '';
+          if (data is! String || data.isEmpty || relativePath.isEmpty) {
+            continue;
+          }
+          if (attachments == null) {
+            throw const LedgerException('backupInvalid');
+          }
+          final bytes = base64Decode(data);
+          await attachments!.writeBytes(relativePath, bytes);
+          await db.into(db.entryAttachments).insert(
+                EntryAttachmentsCompanion.insert(
+                  id: a['id'] as String,
+                  entryId: a['entryId'] as String,
+                  fileName: a['fileName'] as String? ?? 'file',
+                  relativePath: relativePath,
+                  mimeType: Value(a['mimeType'] as String?),
+                  sizeBytes: (a['sizeBytes'] as num?)?.toInt() ?? bytes.length,
+                  width: Value((a['width'] as num?)?.toInt()),
+                  height: Value((a['height'] as num?)?.toInt()),
+                  createdAt: _dt(a['createdAt']) ?? now,
+                ),
+              );
+        }
         for (final p in people) {
           await db.into(db.people).insert(
                 PeopleCompanion.insert(
@@ -1740,6 +1971,7 @@ class LedgerService {
                   kind: m['kind'] as String,
                   body: Value(m['body'] as String? ?? ''),
                   payload: Value(m['payload'] as String?),
+                  orderKey: Value((m['orderKey'] as num?)?.toInt() ?? 0),
                   createdAt: _dt(m['createdAt']) ?? now,
                 ),
               );
@@ -1762,6 +1994,7 @@ class LedgerService {
     } catch (_) {
       throw const LedgerException('backupInvalid');
     }
+    await _ensureStarterCycleMigration();
     await ensureMonthlyPeriods();
   }
 
@@ -1871,16 +2104,26 @@ Map<String, ExpenseDebtStatus> buildExpenseDebtStatuses({
   return statuses;
 }
 
+const List<Set<String>> _starterAliasSets = [
+  {'makan', 'food'},
+  {'transport', 'transportasi', 'ojek'},
+  {'kos', 'kost', 'rent'},
+  {'belanja', 'shopping'},
+  {'lainnya', 'lain', 'misc', 'other'},
+];
+
 class _StarterGroup {
   final String emoji;
   final String name;
   final int color;
+  final String iconKey;
   final List<String> aliases;
 
   const _StarterGroup({
     required this.emoji,
     required this.name,
     required this.color,
+    required this.iconKey,
     required this.aliases,
   });
 }
@@ -1890,6 +2133,7 @@ class _SavedDraft {
   final String? entryId;
   final String? groupName;
   final String? groupEmoji;
+  final String? groupIconKey;
   final String? periodId;
   final String? periodStart;
   final String? periodEnd;
@@ -1902,6 +2146,7 @@ class _SavedDraft {
     this.entryId,
     this.groupName,
     this.groupEmoji,
+    this.groupIconKey,
     this.periodId,
     this.periodStart,
     this.periodEnd,

@@ -62,6 +62,24 @@ DateTime nextCycleOccurrenceOnOrAfter(DateTime anchor, DateTime target) {
   return candidate;
 }
 
+const int defaultCycleStartDay = 25;
+
+/// The most recent occurrence of monthly [day] on or before [today]. Used for
+/// seeded starter groups and new-group defaults so the current period covers
+/// today.
+DateTime mostRecentMonthlyAnchor(DateTime today, int day) {
+  final d = dateOnly(today);
+  final clamped = day.clamp(1, 31);
+  DateTime candidate(int year, int month) {
+    final lastDay = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, math.min(clamped, lastDay));
+  }
+
+  final thisMonth = candidate(d.year, d.month);
+  if (!thisMonth.isAfter(d)) return thisMonth;
+  return candidate(d.year, d.month - 1);
+}
+
 /// Preview of cycles as they will appear for a monthly group: the cycle
 /// covering [today], or the first upcoming cycle if the anchor is in the
 /// future, followed by [count] - 1 later cycles.

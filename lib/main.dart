@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
+import 'data/attachment_store.dart';
 import 'data/database.dart';
 import 'data/ledger_service.dart';
 import 'state/providers.dart';
@@ -26,14 +28,19 @@ Future<void> main() async {
   await initializeDateFormatting('en_US');
 
   final db = AppDatabase(openAppDatabase());
-  final service = LedgerService(db);
+  final supportDir = await getApplicationSupportDirectory();
+  final attachmentStore = AttachmentStore(supportDir);
+  final service = LedgerService(db, attachments: attachmentStore);
   final deviceCode =
       PlatformDispatcher.instance.locale.languageCode == 'id' ? 'id' : 'en';
   await service.ensureSeeded(languageCode: deviceCode);
 
   runApp(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        attachmentStoreProvider.overrideWithValue(attachmentStore),
+      ],
       child: const BrokeBuddyApp(),
     ),
   );

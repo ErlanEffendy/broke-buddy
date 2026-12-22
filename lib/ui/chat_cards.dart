@@ -8,6 +8,7 @@ import '../domain/chat_payload.dart';
 import '../domain/models.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'attachment_view.dart';
 import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
 import 'hum.dart';
@@ -276,6 +277,14 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
         .map((d) => d.id == draft.id ? edited : d)
         .toList();
     await _persist(updated);
+    final keptIds = {for (final a in edited.attachments) a.id};
+    final removedPaths = [
+      for (final a in draft.attachments)
+        if (!keptIds.contains(a.id)) a.relativePath,
+    ];
+    if (removedPaths.isNotEmpty) {
+      await ref.read(attachmentStoreProvider).deleteAll(removedPaths);
+    }
   }
 
   Future<void> _removeDraft(EntryDraft draft) async {
@@ -291,9 +300,14 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
       } else {
         await service.deleteChatMessage(widget.message.id);
       }
-      return;
+    } else {
+      await _persist(remaining);
     }
-    await _persist(remaining);
+    if (draft.attachments.isNotEmpty) {
+      await ref
+          .read(attachmentStoreProvider)
+          .deleteAll(draft.attachments.map((a) => a.relativePath));
+    }
   }
 
   Future<void> _saveAll() async {
@@ -324,9 +338,16 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
 
   Future<void> _cancel() async {
     final s = context.s;
+    final paths = [
+      for (final draft in _drafts)
+        for (final attachment in draft.attachments) attachment.relativePath,
+    ];
     await ref
         .read(ledgerServiceProvider)
         .deleteChatMessage(widget.message.id);
+    if (paths.isNotEmpty) {
+      await ref.read(attachmentStoreProvider).deleteAll(paths);
+    }
     if (mounted) showAppSnack(context, s.chatDraftCancelled);
   }
 
@@ -495,6 +516,7 @@ class _DraftItem extends StatelessWidget {
                 _MetaChip(
                   groupName: groupName,
                   groupColorValue: validation?.groupColorValue,
+                  groupIconKey: validation?.groupIconKey,
                   icon: draft.groupId == null
                       ? Icons.add_rounded
                       : Icons.folder_outlined,
@@ -521,6 +543,10 @@ class _DraftItem extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
+          ],
+          if (draft.attachments.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            AttachmentStrip(attachments: draft.attachments, compact: true),
           ],
           if (issues.isNotEmpty)
             _IssueBox(
@@ -584,6 +610,7 @@ class _MetaChip extends StatelessWidget {
   final IconData? icon;
   final String? groupName;
   final int? groupColorValue;
+  final String? groupIconKey;
   final String label;
   final VoidCallback? onTap;
   final bool highlighted;
@@ -592,6 +619,7 @@ class _MetaChip extends StatelessWidget {
     this.icon,
     this.groupName,
     this.groupColorValue,
+    this.groupIconKey,
     required this.label,
     this.onTap,
     this.highlighted = false,
@@ -606,6 +634,7 @@ class _MetaChip extends StatelessWidget {
           GroupMark(
             name: groupName!,
             colorValue: groupColorValue,
+            iconKey: groupIconKey,
             size: 20,
           ),
           const SizedBox(width: 6),
@@ -659,14 +688,41 @@ class _MetaChip extends StatelessWidget {
 }
 
 /// A saved batch rendered as receipt cards.
+bool _receiptItemDeleted({
+  required ReceiptItem item,
+  required String messageId,
+  required Set<String> deletedEntryIds,
+  required List<LedgerEntry> deletedEntries,
+}) {
+  if (item.entryId != null) return deletedEntryIds.contains(item.entryId);
+  // Legacy receipts saved before entryId existed: match the deleted entry by
+  // the chat message it came from plus its snapshot fields.
+  return deletedEntries.any(
+    (entry) =>
+        entry.sourceChatId == messageId &&
+        entry.amount == item.amount &&
+        entry.occurredOn == item.occurredOn &&
+        entry.note.trim() == item.note.trim() &&
+        ((entry.kind == 'expense') == item.type.isExpense),
+  );
+}
+
 class ReceiptBatchCard extends StatelessWidget {
   final ChatReceiptPayload payload;
+  final String messageId;
   final VoidCallback? onShowFormat;
+  final Map<String, ExpenseDebtStatus> debtStatuses;
+  final Set<String> deletedEntryIds;
+  final List<LedgerEntry> deletedEntries;
 
   const ReceiptBatchCard({
     super.key,
     required this.payload,
+    this.messageId = '',
     this.onShowFormat,
+    this.debtStatuses = const {},
+    this.deletedEntryIds = const {},
+    this.deletedEntries = const [],
   });
 
   @override
@@ -701,7 +757,21 @@ class ReceiptBatchCard extends StatelessWidget {
             ),
             for (var i = 0; i < payload.items.length; i++) ...[
               if (i > 0) const Divider(height: 18),
-              _ReceiptRow(item: payload.items[i]),
+              Builder(builder: (_) {
+                final item = payload.items[i];
+                return _ReceiptRow(
+                  item: item,
+                  liveStatus: item.entryId == null
+                      ? null
+                      : debtStatuses[item.entryId!],
+                  deleted: _receiptItemDeleted(
+                    item: item,
+                    messageId: messageId,
+                    deletedEntryIds: deletedEntryIds,
+                    deletedEntries: deletedEntries,
+                  ),
+                );
+              }),
             ],
             if (payload.errors.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -718,12 +788,19 @@ class ReceiptBatchCard extends StatelessWidget {
   }
 }
 
-class _ReceiptRow extends ConsumerWidget {
+class _ReceiptRow extends StatelessWidget {
   final ReceiptItem item;
-  const _ReceiptRow({required this.item});
+  final ExpenseDebtStatus? liveStatus;
+  final bool deleted;
+  const _ReceiptRow({
+    required this.item,
+    this.liveStatus,
+    this.deleted = false,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final s = context.s;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final isExpense = item.type.isExpense;
@@ -731,11 +808,8 @@ class _ReceiptRow extends ConsumerWidget {
     final note = item.note.trim();
 
     ExpenseDebtStatus? linkedStatus;
-    if (isExpense && item.debtDirection != null) {
-      final statuses = watchExpenseDebtStatuses(ref);
-      linkedStatus = item.entryId == null
-          ? null
-          : statuses[item.entryId!];
+    if (!deleted && isExpense && item.debtDirection != null) {
+      linkedStatus = liveStatus;
       linkedStatus ??= ExpenseDebtStatus(
         expenseId: item.entryId ?? '',
         debtId: '',
@@ -746,11 +820,13 @@ class _ReceiptRow extends ConsumerWidget {
       );
     }
 
-    final amountColor = isIncome
-        ? AppColors.mintDeep
-        : isExpense
-            ? AppColors.ink
-            : AppColors.amberInk;
+    final amountColor = deleted
+        ? AppColors.muted
+        : isIncome
+            ? AppColors.mintDeep
+            : isExpense
+                ? AppColors.ink
+                : AppColors.amberInk;
     final amountText = isExpense
         ? '-${formatRupiah(item.amount)}'
         : isIncome
@@ -763,7 +839,10 @@ class _ReceiptRow extends ConsumerWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _ReceiptIcon(item: item),
+            Opacity(
+              opacity: deleted ? 0.5 : 1,
+              child: _ReceiptIcon(item: item),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -789,6 +868,16 @@ class _ReceiptRow extends ConsumerWidget {
                             color: AppColors.ink2,
                           ),
                         ),
+                      if (deleted)
+                        Pill(
+                          label: s.chatReceiptDeleted,
+                          foreground: AppColors.danger,
+                          background: AppColors.dangerSoft,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -800,6 +889,7 @@ class _ReceiptRow extends ConsumerWidget {
               style: theme.textTheme.titleSmall?.copyWith(
                 color: amountColor,
                 fontWeight: FontWeight.w600,
+                decoration: deleted ? TextDecoration.lineThrough : null,
               ),
             ),
           ],
@@ -808,7 +898,12 @@ class _ReceiptRow extends ConsumerWidget {
           const SizedBox(height: 8),
           ExpenseDebtPills(status: linkedStatus, dense: true),
         ],
-        if (isExpense &&
+        if (item.attachments.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          AttachmentStrip(attachments: item.attachments, compact: true),
+        ],
+        if (!deleted &&
+            isExpense &&
             item.budgetAmount != null &&
             item.budgetAmount! > 0 &&
             item.periodSpent != null) ...[
@@ -921,6 +1016,7 @@ class _ReceiptIcon extends StatelessWidget {
     if (item.type.isExpense) {
       return GroupMark(
         name: item.groupName ?? '?',
+        iconKey: item.groupIconKey,
         size: 38,
       );
     }
