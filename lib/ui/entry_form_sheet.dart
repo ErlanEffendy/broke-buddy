@@ -1,0 +1,746 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../core/date_keys.dart';
+import '../core/formatters.dart';
+import '../data/database.dart';
+import '../domain/models.dart';
+import '../domain/period_math.dart';
+import '../l10n/strings.dart';
+import '../state/providers.dart';
+import 'hum.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class EntryFormResult {
+  final EntryDraft? draft;
+  final bool addAnother;
+  final bool delete;
+
+  const EntryFormResult._({this.draft, this.addAnother = false, this.delete = false});
+
+  factory EntryFormResult.save(EntryDraft draft, {bool addAnother = false}) =>
+      EntryFormResult._(draft: draft, addAnother: addAnother);
+
+  factory EntryFormResult.delete() => const EntryFormResult._(delete: true);
+}
+
+Future<EntryFormResult?> showEntryFormSheet(
+  BuildContext context, {
+  EntryDraft? initialDraft,
+  EntryType initialType = EntryType.expense,
+  String? initialGroupId,
+  String? initialOccurredOn,
+  String? initialPersonName,
+  bool lockType = false,
+  bool debtOnly = false,
+  bool allowAddAnother = false,
+  bool allowDelete = false,
+  String? sheetTitle,
+}) {
+  return showAppSheet<EntryFormResult>(
+    context: context,
+    builder: (_) => EntryFormSheet(
+      initialDraft: initialDraft,
+      initialType: initialType,
+      initialGroupId: initialGroupId,
+      initialOccurredOn: initialOccurredOn,
+      initialPersonName: initialPersonName,
+      lockType: lockType,
+      debtOnly: debtOnly,
+      allowAddAnother: allowAddAnother,
+      allowDelete: allowDelete,
+      sheetTitle: sheetTitle,
+    ),
+  );
+}
+
+class EntryFormSheet extends ConsumerStatefulWidget {
+  final EntryDraft? initialDraft;
+  final EntryType initialType;
+  final String? initialGroupId;
+  final String? initialOccurredOn;
+  final String? initialPersonName;
+  final bool lockType;
+  final bool debtOnly;
+  final bool allowAddAnother;
+  final bool allowDelete;
+  final String? sheetTitle;
+
+  const EntryFormSheet({
+    super.key,
+    this.initialDraft,
+    this.initialType = EntryType.expense,
+    this.initialGroupId,
+    this.initialOccurredOn,
+    this.initialPersonName,
+    this.lockType = false,
+    this.debtOnly = false,
+    this.allowAddAnother = false,
+    this.allowDelete = false,
+    this.sheetTitle,
+  });
+
+  @override
+  ConsumerState<EntryFormSheet> createState() => _EntryFormSheetState();
+}
+
+class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
+  late EntryType _type;
+  late String _occurredOn;
+  String? _groupId;
+  late final TextEditingController _amountController;
+  late final TextEditingController _noteController;
+  late final TextEditingController _personController;
+  List<DraftIssue> _issues = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.initialDraft;
+    final service = ref.read(ledgerServiceProvider);
+    _type = draft?.type ?? widget.initialType;
+    _occurredOn = draft?.occurredOn ??
+        widget.initialOccurredOn ??
+        service.todayKey;
+    _groupId = draft?.groupId ?? widget.initialGroupId;
+    _amountController = TextEditingController(
+      text: draft != null && draft.amount > 0 ? draft.amount.toString() : '',
+    );
+    _noteController = TextEditingController(text: draft?.note ?? '');
+    _personController = TextEditingController(
+      text: draft?.personName ?? widget.initialPersonName ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    _personController.dispose();
+    super.dispose();
+  }
+
+  void _clearIssues() {
+    if (_issues.isNotEmpty) setState(() => _issues = const []);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: parseDateKey(_occurredOn),
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    setState(() {
+      _occurredOn = dateKey(picked);
+      _issues = const [];
+    });
+  }
+
+  Future<void> _pickGroup() async {
+    final groups = (ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[])
+        .where((g) => g.archivedAt == null || g.id == _groupId)
+        .toList();
+    if (groups.isEmpty) {
+      showAppSnack(context, context.s.groupEmptyBody);
+      return;
+    }
+    final picked = await showGroupPickerSheet(
+      context,
+      groups: groups,
+      selectedId: _groupId,
+    );
+    if (picked == null) return;
+    setState(() {
+      _groupId = picked;
+      _issues = const [];
+    });
+  }
+
+  EntryDraft _buildDraft(int amount) {
+    final draft = widget.initialDraft;
+    return EntryDraft(
+      id: draft?.id ?? const Uuid().v4(),
+      type: _type,
+      amount: amount,
+      occurredOn: _occurredOn,
+      groupId: _type.isExpense ? _groupId : null,
+      note: _noteController.text.trim(),
+      personName: _type.isDebt ? _personController.text.trim() : null,
+      source: draft?.source ?? 'form',
+    );
+  }
+
+  Future<void> _submit({bool addAnother = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final parsed = parseAmountInput(_amountController.text);
+    final draft = _buildDraft(parsed ?? 0);
+    final validated =
+        await ref.read(ledgerServiceProvider).validateDraft(draft);
+    if (!mounted) return;
+    if (!validated.isValid) {
+      setState(() {
+        _issues = validated.issues;
+        _busy = false;
+      });
+      return;
+    }
+    setState(() => _busy = false);
+    Navigator.of(context).pop(
+      EntryFormResult.save(
+        draft.copyWith(amount: parsed ?? 0),
+        addAnother: addAnother,
+      ),
+    );
+  }
+
+  Future<void> _requestDelete() async {
+    final s = context.s;
+    final ok = await showConfirmDialog(
+      context,
+      title: s.formDeleteConfirmTitle,
+      body: s.formDeleteConfirmBody,
+      confirmLabel: s.delete,
+      destructive: true,
+    );
+    if (ok == true && mounted) {
+      Navigator.of(context).pop(EntryFormResult.delete());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final theme = Theme.of(context);
+    final locale = context.localeCode;
+    final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final periods = ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
+    final people = ref.watch(peopleProvider).valueOrNull ?? const <Person>[];
+
+    final selectedGroup = _findGroup(groups, _groupId);
+    final amountPreview = parseAmountInput(_amountController.text);
+
+    String? periodLine;
+    bool periodMissing = false;
+    if (_type.isExpense && selectedGroup != null) {
+      final covering = _coveringPeriod(periods, selectedGroup, _occurredOn);
+      if (covering != null) {
+        periodLine = s.periodHint(formatPeriodLabel(
+          covering.startDate,
+          covering.endDate,
+          locale,
+        ));
+      } else if (selectedGroup.scheduleType == 'monthly') {
+        final range = monthlyPeriodRange(
+          parseDateKey(_occurredOn),
+          selectedGroup.monthlyStartDay ?? 1,
+        );
+        periodLine = s.periodHint(
+          formatPeriodLabel(range.startKey, range.endKey, locale),
+        );
+      } else {
+        periodMissing = true;
+      }
+    }
+
+    final title = widget.sheetTitle ??
+        (widget.initialDraft == null ? s.formNewTitle : s.formEditTitle);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetHeader(title: title),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!widget.debtOnly) ...[
+                  _FieldLabel(s.formTypeLabel),
+                  const SizedBox(height: 8),
+                  if (widget.lockType)
+                    Wrap(
+                      children: [
+                        Pill(
+                          label: s.entryTypeLabel(_type.key),
+                          foreground: AppColors.paper,
+                          background: AppColors.ink,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    _MainTypeSelector(
+                      type: _type,
+                      onChanged: (type) {
+                        setState(() {
+                          _type = type;
+                          _issues = const [];
+                        });
+                      },
+                    ),
+                ],
+                if (!widget.lockType && _type.isDebt) ...[
+                  if (!widget.debtOnly) const SizedBox(height: 16),
+                  _FieldLabel(s.formDebtKindLabel),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final type in const [
+                        EntryType.debtBorrow,
+                        EntryType.debtRepay,
+                        EntryType.debtLend,
+                        EntryType.debtCollect,
+                      ])
+                        HumSelectPill(
+                          label: s.entryTypeLabel(type.key),
+                          selected: _type == type,
+                          onTap: () => setState(() {
+                            _type = type;
+                            _issues = const [];
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 18),
+                _FieldLabel(s.formAmountLabel),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('entry_amount'),
+                  controller: _amountController,
+                  autofocus: widget.initialDraft == null,
+                  keyboardType: TextInputType.numberWithOptions(decimal: false),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  ],
+                  style: const TextStyle(
+                    fontFamily: 'Chillax',
+                    fontSize: 26,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.5,
+                    color: AppColors.ink,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: 'Rp ',
+                    prefixStyle: const TextStyle(
+                      fontFamily: 'Chillax',
+                      fontSize: 21,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.muted,
+                    ),
+                    hintText: s.formAmountHint,
+                    hintStyle: const TextStyle(
+                      fontFamily: 'Chillax',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _issues = const [];
+                  }),
+                ),
+                if (amountPreview != null && amountPreview > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, left: 4),
+                    child: Text(
+                      formatRupiah(amountPreview),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.mintDeep,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (_type.isExpense) ...[
+                  const SizedBox(height: 18),
+                  _FieldLabel(s.formGroupLabel),
+                  const SizedBox(height: 8),
+                  _PickerField(
+                    key: const Key('entry_group_picker'),
+                    onTap: _pickGroup,
+                    icon: selectedGroup == null
+                        ? Icons.folder_outlined
+                        : null,
+                    leading: selectedGroup == null
+                        ? null
+                        : GroupMark(
+                            name: selectedGroup.name,
+                            colorValue: selectedGroup.colorValue,
+                            size: 30,
+                          ),
+                    text: selectedGroup?.name ?? s.formSelectGroup,
+                    muted: selectedGroup == null,
+                    trailingIcon: Icons.expand_more_rounded,
+                  ),
+                  if (periodLine != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, left: 4),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.date_range_rounded,
+                              size: 15, color: AppColors.muted),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              periodLine,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (periodMissing)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, left: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.error_outline_rounded,
+                              size: 15, color: AppColors.danger),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              s.periodMissingHint,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.danger),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                if (_type.isDebt) ...[
+                  const SizedBox(height: 18),
+                  _FieldLabel(s.formPersonLabel),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('entry_person'),
+                    controller: _personController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      hintText: s.formPersonHint,
+                      prefixIcon: const Icon(Icons.person_outline_rounded),
+                    ),
+                    onChanged: (_) => _clearIssues(),
+                  ),
+                  if (people.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(s.formKnownPeople, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final person in people)
+                          HumPressable(
+                            onTap: () {
+                              _personController.text = person.name;
+                              _clearIssues();
+                            },
+                            fill: AppColors.paper2,
+                            edgeColor: AppColors.edge,
+                            borderRadius: BorderRadius.circular(10),
+                            edgeHeight: 2,
+                            grain: 0.4,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            child: Text(
+                              person.name,
+                              style: const TextStyle(
+                                fontFamily: 'Chillax',
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 18),
+                _FieldLabel(s.formDateLabel),
+                const SizedBox(height: 8),
+                _PickerField(
+                  onTap: _pickDate,
+                  icon: Icons.calendar_today_rounded,
+                  text: formatDate(_occurredOn, locale),
+                  trailingIcon: Icons.expand_more_rounded,
+                ),
+                const SizedBox(height: 18),
+                _FieldLabel(s.formNoteLabel),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('entry_note'),
+                  controller: _noteController,
+                  textCapitalization: TextCapitalization.sentences,
+                  maxLength: 200,
+                  decoration: InputDecoration(
+                    hintText: s.formNoteHint,
+                    counterText: '',
+                  ),
+                ),
+                if (_issues.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.dangerSoft,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final issue in _issues)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 16,
+                                    color: AppColors.danger,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    s.issueText(
+                                      issue.code.name,
+                                      issue.detail,
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: AppColors.danger,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                HumPressButton(
+                  key: const Key('entry_save'),
+                  label: widget.initialDraft == null ? s.formSave : s.save,
+                  icon: Icons.check_rounded,
+                  loading: _busy,
+                  onPressed: _busy ? null : () => _submit(),
+                  expand: true,
+                ),
+                if (widget.allowAddAnother) ...[
+                  const SizedBox(height: 12),
+                  HumPressButton(
+                    key: const Key('entry_save_another'),
+                    kind: HumButtonKind.secondary,
+                    label: s.formSaveAnother,
+                    icon: Icons.add_rounded,
+                    onPressed: _busy ? null : () => _submit(addAnother: true),
+                    expand: true,
+                  ),
+                ],
+                if (widget.allowDelete) ...[
+                  const SizedBox(height: 6),
+                  Center(
+                    child: TextButton.icon(
+                      key: const Key('entry_delete'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.danger,
+                      ),
+                      onPressed: _busy ? null : _requestDelete,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: Text(s.formDelete),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  ExpenseGroup? _findGroup(List<ExpenseGroup> groups, String? id) {
+    if (id == null) return null;
+    for (final group in groups) {
+      if (group.id == id) return group;
+    }
+    return null;
+  }
+
+  GroupPeriod? _coveringPeriod(
+    List<GroupPeriod> periods,
+    ExpenseGroup group,
+    String date,
+  ) {
+    for (final period in periods) {
+      if (period.groupId == group.id &&
+          keyInRange(date, period.startDate, period.endDate)) {
+        return period;
+      }
+    }
+    return null;
+  }
+
+}
+
+class _FieldLabel extends StatelessWidget {
+  final String text;
+  const _FieldLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontSize: 14,
+            color: AppColors.ink2,
+          ),
+    );
+  }
+}
+
+class _MainTypeSelector extends StatelessWidget {
+  final EntryType type;
+  final ValueChanged<EntryType> onChanged;
+
+  const _MainTypeSelector({required this.type, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final selected = type.isExpense
+        ? 'expense'
+        : type.isIncome
+            ? 'income'
+            : 'debt';
+    final options = [
+      ('expense', s.typeExpense),
+      ('income', s.typeIncome),
+      ('debt', s.typeDebt),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: HumPressable(
+              onTap: () {
+                final key = options[i].$1;
+                if (key == selected) return;
+                onChanged(
+                  key == 'expense'
+                      ? EntryType.expense
+                      : key == 'income'
+                          ? EntryType.income
+                          : EntryType.debtBorrow,
+                );
+              },
+              fill: options[i].$1 == selected ? AppColors.ink : AppColors.card,
+              edgeColor: options[i].$1 == selected
+                  ? AppColors.ink2
+                  : AppColors.edge,
+              borderRadius: const BorderRadius.all(Radius.circular(999)),
+              edgeHeight: 3,
+              grain: 0.5,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              child: Center(
+                child: Text(
+                  options[i].$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Chillax',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: options[i].$1 == selected
+                        ? AppColors.paper
+                        : AppColors.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PickerField extends StatelessWidget {
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Widget? leading;
+  final String text;
+  final bool muted;
+  final IconData trailingIcon;
+
+  const _PickerField({
+    super.key,
+    required this.onTap,
+    this.icon,
+    this.leading,
+    required this.text,
+    this.muted = false,
+    this.trailingIcon = Icons.expand_more_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return HumPressable(
+      onTap: onTap,
+      fill: AppColors.card,
+      edgeColor: AppColors.edge,
+      borderRadius: BorderRadius.circular(14),
+      edgeHeight: 3,
+      grain: 0.5,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: 10),
+          ] else if (icon != null) ...[
+            Icon(icon, size: 19, color: AppColors.muted),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontFamily: 'Chillax',
+                fontSize: 15,
+                fontWeight: muted ? FontWeight.w500 : FontWeight.w600,
+                color: muted ? AppColors.muted : AppColors.ink,
+              ),
+            ),
+          ),
+          Icon(trailingIcon, color: AppColors.muted, size: 20),
+        ],
+      ),
+    );
+  }
+}

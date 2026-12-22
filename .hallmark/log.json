@@ -1,0 +1,63 @@
+{
+  "entries": [
+    {
+      "date": "2026-12-21",
+      "mode": "redesign",
+      "depth": "full",
+      "scope": "app",
+      "genre": "playful",
+      "theme": "hum",
+      "theme_source": "by user request",
+      "shape": "app screens",
+      "signature": "cut-paper ledger: pear field figures, torn receipts and tape, monogram paper stocks and card-stock controls",
+      "keeps": [
+        "features, routes and providers",
+        "SQLite schema and backup compatibility",
+        "parser grammar and localization keys",
+        "tests (39)"
+      ],
+      "files": {
+        "created": [
+          "lib/ui/hum_tokens.dart",
+          "lib/ui/hum.dart",
+          "assets/fonts/Chillax-Medium.ttf",
+          "assets/fonts/Chillax-Semibold.ttf",
+          ".hallmark/preflight.json",
+          ".hallmark/log.json"
+        ],
+        "edited": [
+          "pubspec.yaml",
+          "lib/ui/theme.dart",
+          "lib/ui/widgets.dart",
+          "lib/ui/shell.dart",
+          "lib/ui/chat_screen.dart",
+          "lib/ui/chat_cards.dart",
+          "lib/ui/format_sheet.dart",
+          "lib/ui/entry_form_sheet.dart",
+          "lib/ui/groups_screen.dart",
+          "lib/ui/group_detail_screen.dart",
+          "lib/ui/group_form_sheet.dart",
+          "lib/ui/period_form_sheet.dart",
+          "lib/ui/summary_screen.dart",
+          "lib/ui/debts_screen.dart",
+          "lib/ui/settings_screen.dart",
+          "lib/app.dart",
+          "lib/main.dart",
+          "lib/data/database.dart",
+          "lib/data/ledger_service.dart",
+          "lib/l10n/strings.dart",
+          "README.md",
+          "test/widget_test.dart"
+        ],
+        "deleted": []
+      },
+      "checks": {
+        "flutter_analyze": "no issues",
+        "flutter_test": "39 passed",
+        "windows_preview": "captured at 440x900; chat, groups, detail, summary, format sheet, entry form, group form, debts, settings",
+        "sloplint": "not applicable: Flutter/Dart target, not HTML/CSS"
+      },
+      "pre_emit_critique": "P4 H4 E4 S4 R4 V3: weakest V; the app's information architecture is the owner's and kept, so variety comes from Hum's material rather than rearranging flows."
+    }
+  ]
+}

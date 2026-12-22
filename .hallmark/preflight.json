@@ -1,0 +1,22 @@
+{
+  "scanned": "2026-12-21",
+  "findings": {
+    "framework": "Flutter 3.41.5 / Dart 3.11.3, Drift 2.33 + Riverpod 2.6, Android and Windows targets",
+    "palette": "lib/ui/theme.dart AppColors: warm cream background, forest green primary, orange accent, Material 3",
+    "type": "Platform default (Roboto in tests/Android), heavy 700-800 weights, uppercase tracked field labels",
+    "surfaces": "24px rounded cards with 1px hairline borders, green icon-in-rounded-tile avatars, emoji as identity",
+    "motion": "Material defaults; no bespoke motion language",
+    "screens": "Chat, Groups, Group detail, Summary, Debts, Settings; sheets for entry form, format help, group form, period form, debt detail"
+  },
+  "preserve": [
+    "All features, copy meaning, routes, providers, database schema and migrations",
+    "Deterministic parser grammar and Indonesian/English localization",
+    "All 39 unit and widget tests as behaviour checks"
+  ],
+  "introduce": [
+    "Hum theme by request: pear field figures, grained cream paper, torn edges with fibre fringe, tape, card-stock press controls, three accents and mint growth",
+    "Hallmark floor sweep: no emoji as icons, no uppercase tracked labels, no middle-dot meta strings, no raw colours outside tokens, no icon-in-tile stats",
+    "Bundled Chillax 500/600 typeface and new Hum primitive layer in lib/ui/hum.dart + hum_tokens.dart"
+  ],
+  "tooling_note": "sloplint/render tier is for HTML/CSS; this Flutter target was checked with flutter analyze, 39 tests at 390x844, and real Windows captures of chat, groups, detail, summary, format sheet, entry form, group form, debts and settings."
+}
