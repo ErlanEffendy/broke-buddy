@@ -13,13 +13,15 @@ import 'hum.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-Future<bool?> showPeriodFormSheet(
+enum PeriodFormResult { saved, changeCycle }
+
+Future<PeriodFormResult?> showPeriodFormSheet(
   BuildContext context, {
   required ExpenseGroup group,
   GroupPeriod? period,
   DateTime? suggestedStart,
 }) {
-  return showAppSheet<bool>(
+  return showAppSheet<PeriodFormResult>(
     context: context,
     builder: (_) => PeriodFormSheet(
       group: group,
@@ -131,7 +133,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
           budgetAmount: budget,
         );
       }
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(PeriodFormResult.saved);
     } on LedgerException catch (error) {
       if (mounted) {
         setState(() {
@@ -167,7 +169,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
     });
     try {
       await service.deletePeriod(widget.period!.id);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(PeriodFormResult.saved);
     } on LedgerException catch (error) {
       if (mounted) {
         setState(() {
@@ -196,7 +198,9 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SheetHeader(
-          title: _isEditing ? s.periodFormEditTitle : s.periodFormAddTitle,
+          title: _isEditing
+              ? (_isFixed ? s.periodFormEditTitle : s.periodBudgetFormTitle)
+              : s.periodFormAddTitle,
         ),
         Flexible(
           child: SingleChildScrollView(
@@ -208,7 +212,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                   Row(
                     children: [
                       Expanded(
-                        child: _DateField(
+                        child: HumDateButton(
                           label: s.periodStartLabel,
                           value: formatDate(dateKey(_start), locale),
                           onTap: () => _pickDate(isStart: true),
@@ -216,7 +220,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _DateField(
+                        child: HumDateButton(
                           label: s.periodEndLabel,
                           value: formatDate(dateKey(_end), locale),
                           onTap: () => _pickDate(isStart: false),
@@ -242,13 +246,27 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                formatPeriodLabel(
-                                  period.startDate,
-                                  period.endDate,
-                                  locale,
-                                ),
-                                style: theme.textTheme.titleSmall,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      formatPeriodLabel(
+                                        period.startDate,
+                                        period.endDate,
+                                        locale,
+                                      ),
+                                      style: theme.textTheme.titleSmall,
+                                    ),
+                                  ),
+                                  if (period.isTransition) ...[
+                                    const SizedBox(width: 6),
+                                    Pill(
+                                      label: s.periodTransitionLabel,
+                                      foreground: AppColors.ink2,
+                                      background: AppColors.sugar,
+                                    ),
+                                  ],
+                                ],
                               ),
                               const SizedBox(height: 5),
                               Text(
@@ -338,6 +356,20 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                     ),
                   ),
                 ],
+                if (_isEditing && !_isFixed) ...[
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton.icon(
+                      key: const Key('period_change_cycle'),
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context)
+                              .pop(PeriodFormResult.changeCycle),
+                      icon: const Icon(Icons.event_repeat_rounded),
+                      label: Text(s.groupDetailChangeCycle),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -347,47 +379,4 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
   }
 }
 
-class _DateField extends StatelessWidget {
-  final String label;
-  final String value;
-  final VoidCallback onTap;
 
-  const _DateField({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return HumPressable(
-      onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
-      borderRadius: BorderRadius.circular(14),
-      edgeHeight: 3,
-      grain: 0.5,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 3),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const Icon(Icons.calendar_today_rounded,
-                  size: 15, color: AppColors.muted),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}

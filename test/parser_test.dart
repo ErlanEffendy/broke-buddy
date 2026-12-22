@@ -120,6 +120,54 @@ void main() {
     expect(repay.amount, 50000);
   });
 
+  test('linked debt expense commands (utang / piutang)', () {
+    final owe = (parse('utang cici 25rb makan nasi padang') as ParsedLine).draft;
+    expect(owe.type, EntryType.expense);
+    expect(owe.amount, 25000);
+    expect(owe.groupId, 'food');
+    expect(owe.note, 'nasi padang');
+    expect(owe.personName, 'cici');
+    expect(owe.debtDirection, DebtKeys.iOwe);
+
+    final owed =
+        (parse('kemarin piutang cici 25rb makan') as ParsedLine).draft;
+    expect(owed.type, EntryType.expense);
+    expect(owed.groupId, 'food');
+    expect(owed.personName, 'cici');
+    expect(owed.debtDirection, DebtKeys.owedToMe);
+    expect(owed.occurredOn, '2026-12-20');
+
+    final missingPerson = parse('utang 25rb makan');
+    expect(
+      (missingPerson as FailedLine).failure.code,
+      ParseErrorCode.missingPerson,
+    );
+  });
+
+  test('collect and English linked-debt keywords', () {
+    final collect = (parse('terima cici 50rb') as ParsedLine).draft;
+    expect(collect.type, EntryType.debtCollect);
+    expect(collect.personName, 'cici');
+    expect(collect.amount, 50000);
+
+    final collectEn =
+        (parse('2026-12-20 collect cici 40rb cicilan') as ParsedLine).draft;
+    expect(collectEn.type, EntryType.debtCollect);
+    expect(collectEn.personName, 'cici');
+    expect(collectEn.note, 'cicilan');
+    expect(collectEn.occurredOn, '2026-12-20');
+
+    final owe = (parse('owe budi 10rb makan') as ParsedLine).draft;
+    expect(owe.type, EntryType.expense);
+    expect(owe.personName, 'budi');
+    expect(owe.debtDirection, DebtKeys.iOwe);
+
+    final owed = (parse('owed budi 15rb rent') as ParsedLine).draft;
+    expect(owed.type, EntryType.expense);
+    expect(owed.groupId, 'rent');
+    expect(owed.debtDirection, DebtKeys.owedToMe);
+  });
+
   test('borrow without person is rejected', () {
     final outcome = parse('pinjam 200rb');
     expect((outcome as FailedLine).failure.code, ParseErrorCode.missingPerson);

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../data/database.dart';
@@ -7,7 +5,7 @@ import '../l10n/strings.dart';
 import 'hum.dart';
 import 'theme.dart';
 
-/// Hum's die-cut brand sticker: a coral scalloped seal with a paper "B".
+/// Broke Buddy's brand mark: the cut-paper character tile from the app logo.
 class BrandMark extends StatelessWidget {
   final double size;
 
@@ -15,95 +13,35 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final clipper = _StickerClipper();
+    final radius = BorderRadius.circular(size * 0.24);
     return SizedBox(
-      width: size + 4,
-      height: size + 4,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Transform.translate(
-            offset: const Offset(1.5, 2.5),
-            child: ClipPath(
-              clipper: clipper,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: ColoredBox(color: AppColors.ink.withAlpha(36)),
-              ),
+      width: size,
+      height: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.ink.withAlpha(28),
+              offset: const Offset(0, 2),
+              blurRadius: 0,
             ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Image.asset(
+            'assets/branding/app_logo.png',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            semanticLabel: 'Broke Buddy',
           ),
-          Transform.translate(
-            offset: const Offset(-1.4, -1.4),
-            child: ClipPath(
-              clipper: clipper,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: const ColoredBox(color: AppColors.fringe),
-              ),
-            ),
-          ),
-          Transform.rotate(
-            angle: -0.09,
-            child: ClipPath(
-              clipper: clipper,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: PaperSurface(
-                  color: AppColors.coral,
-                  seed: 4,
-                  grain: 1.2,
-                  child: Center(
-                    child: Text(
-                      'B',
-                      style: TextStyle(
-                        fontFamily: 'Chillax',
-                        fontWeight: FontWeight.w600,
-                        fontSize: size * 0.5,
-                        height: 1.0,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _StickerClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    const petals = 14;
-    final center = size.center(Offset.zero);
-    final rx = size.width / 2;
-    final ry = size.height / 2;
-    final path = Path();
-    const steps = petals * 2;
-    for (var i = 0; i < steps; i++) {
-      final angle = -1.5707963 + (i * 6.2831853 / steps);
-      final outer = i.isEven;
-      final scale = outer ? 1.0 : 0.90;
-      final x = center.dx + rx * scale * math.cos(angle);
-      final y = center.dy + ry * scale * math.sin(angle);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(covariant _StickerClipper oldClipper) => false;
 }
 
 class AppScreenHeader extends StatelessWidget {
@@ -575,6 +513,53 @@ class EmptyState extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Card-stock date picker trigger used in group, period and cycle sheets.
+class HumDateButton extends StatelessWidget {
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  const HumDateButton({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return HumPressable(
+      onTap: onTap,
+      fill: AppColors.card,
+      edgeColor: AppColors.edge,
+      borderRadius: BorderRadius.circular(14),
+      edgeHeight: 3,
+      grain: 0.5,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  style: Theme.of(context).textTheme.titleSmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Icon(Icons.calendar_today_rounded,
+                  size: 15, color: AppColors.muted),
+            ],
+          ),
+        ],
       ),
     );
   }

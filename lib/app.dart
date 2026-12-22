@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/providers.dart';
 import 'ui/hum.dart';
 import 'ui/shell.dart';
+import 'ui/splash_screen.dart';
 import 'ui/theme.dart';
 
 class BrokeBuddyApp extends ConsumerStatefulWidget {
@@ -53,7 +54,7 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) => HumBackdrop(child: child ?? const SizedBox.shrink()),
-      home: const AppShell(),
+      home: const SplashGate(child: AppShell()),
     );
   }
 }

@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
 import 'entry_form_sheet.dart';
+import 'expense_debt.dart';
 import 'hum.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -451,6 +452,22 @@ class _DraftItem extends StatelessWidget {
                       foreground: _typeColor(draft.type),
                       background: _typeSoft(draft.type),
                     ),
+                    if (draft.hasDebtLink)
+                      Pill(
+                        label: (draft.personName ?? '').trim().isEmpty
+                            ? s.typeDebt
+                            : (draft.debtDirection == DebtKeys.iOwe
+                                ? s.debtLinkIOwe(draft.personName!.trim())
+                                : s.debtLinkOwedToMe(
+                                    draft.personName!.trim(),
+                                  )),
+                        foreground: draft.debtDirection == DebtKeys.iOwe
+                            ? AppColors.amberInk
+                            : AppColors.mintDeep,
+                        background: draft.debtDirection == DebtKeys.iOwe
+                            ? AppColors.sandSoft
+                            : AppColors.mintSoft,
+                      ),
                     Text(
                       formatDate(draft.occurredOn, locale),
                       style: theme.textTheme.bodySmall,
@@ -701,17 +718,33 @@ class ReceiptBatchCard extends StatelessWidget {
   }
 }
 
-class _ReceiptRow extends StatelessWidget {
+class _ReceiptRow extends ConsumerWidget {
   final ReceiptItem item;
   const _ReceiptRow({required this.item});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final isExpense = item.type.isExpense;
     final isIncome = item.type.isIncome;
     final note = item.note.trim();
+
+    ExpenseDebtStatus? linkedStatus;
+    if (isExpense && item.debtDirection != null) {
+      final statuses = watchExpenseDebtStatuses(ref);
+      linkedStatus = item.entryId == null
+          ? null
+          : statuses[item.entryId!];
+      linkedStatus ??= ExpenseDebtStatus(
+        expenseId: item.entryId ?? '',
+        debtId: '',
+        personName: item.personName ?? '',
+        direction: item.debtDirection!,
+        total: item.amount,
+        paid: 0,
+      );
+    }
 
     final amountColor = isIncome
         ? AppColors.mintDeep
@@ -771,6 +804,10 @@ class _ReceiptRow extends StatelessWidget {
             ),
           ],
         ),
+        if (linkedStatus != null) ...[
+          const SizedBox(height: 8),
+          ExpenseDebtPills(status: linkedStatus, dense: true),
+        ],
         if (isExpense &&
             item.budgetAmount != null &&
             item.budgetAmount! > 0 &&

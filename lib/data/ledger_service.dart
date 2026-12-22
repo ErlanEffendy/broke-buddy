@@ -80,13 +80,14 @@ class LedgerService {
       ];
       // Created in reverse so the ascending sortOrder / descending display
       // yields Makan, Transport, Kos, Belanja, Lainnya from top to bottom.
+      final starterAnchor = dateKey(DateTime(now.year, now.month, 1));
       for (final starter in starters.reversed) {
         await createGroup(
           name: starter.name,
           emoji: starter.emoji,
           colorValue: starter.color,
           scheduleType: scheduleMonthly,
-          monthlyStartDay: 1,
+          cycleStartDate: starterAnchor,
           aliases: starter.aliases,
         );
       }
@@ -153,12 +154,22 @@ class LedgerService {
     }
   }
 
+  void _validateCycleStart(String? cycleStartDate) {
+    if (cycleStartDate == null || !isDateKeyValid(cycleStartDate)) {
+      throw const LedgerException('invalidCycleStart');
+    }
+    final year = parseDateKey(cycleStartDate).year;
+    if (year < 1900 || year > 2200) {
+      throw const LedgerException('invalidCycleStart');
+    }
+  }
+
   Future<ExpenseGroup> createGroup({
     required String name,
     required String emoji,
     required int colorValue,
     required String scheduleType,
-    int? monthlyStartDay,
+    String? cycleStartDate,
     String? startDate,
     String? endDate,
     int? budgetAmount,
@@ -170,10 +181,7 @@ class LedgerService {
       throw const LedgerException('invalidSchedule');
     }
     if (scheduleType == scheduleMonthly) {
-      final day = monthlyStartDay ?? 1;
-      if (day < 1 || day > 28) {
-        throw const LedgerException('invalidStartDay');
-      }
+      _validateCycleStart(cycleStartDate);
     } else {
       if (startDate == null ||
           endDate == null ||
@@ -200,8 +208,8 @@ class LedgerService {
               emoji: Value(emoji.trim()),
               colorValue: Value(colorValue),
               scheduleType: scheduleType,
-              monthlyStartDay: Value(
-                scheduleType == scheduleMonthly ? (monthlyStartDay ?? 1) : null,
+              cycleStartDate: Value(
+                scheduleType == scheduleMonthly ? cycleStartDate : null,
               ),
               sortOrder: Value(sortOrder),
               createdAt: timestamp,
@@ -222,7 +230,10 @@ class LedgerService {
 
     final group = (await getGroup(groupId))!;
     if (scheduleType == scheduleMonthly) {
-      final period = await ensurePeriodForDate(group, now);
+      final anchor = parseDateKey(cycleStartDate!);
+      final today = dateOnly(now);
+      final initialDate = today.isBefore(anchor) ? anchor : today;
+      final period = await ensurePeriodForDate(group, initialDate);
       if (budgetAmount != null) {
         await updatePeriod(period.id, budgetAmount: budgetAmount);
       }
@@ -310,29 +321,43 @@ class LedgerService {
     }
   }
 
-  /// Ensures the monthly period covering [date] exists. New monthly periods
+  Future<List<GroupPeriod>> _periodsForGroup(String groupId) {
+    return (db.select(db.groupPeriods)
+          ..where((t) => t.groupId.equals(groupId))
+          ..orderBy([(t) => OrderingTerm(expression: t.startDate)]))
+        .get();
+  }
+
+  /// Finds an existing period covering [date], or creates the monthly cycle
+  /// containing [date] using the group's cycle anchor. New monthly periods
   /// copy the previous period's budget (or null when there was none).
   Future<GroupPeriod> ensurePeriodForDate(
     ExpenseGroup group,
     DateTime date,
   ) async {
     final key = dateKey(date);
+    final periods = await _periodsForGroup(group.id);
+    for (final period in periods) {
+      if (keyInRange(key, period.startDate, period.endDate)) return period;
+    }
     if (group.scheduleType == scheduleFixed) {
-      final periods = await (db.select(db.groupPeriods)
-            ..where((t) => t.groupId.equals(group.id)))
-          .get();
-      for (final period in periods) {
-        if (keyInRange(key, period.startDate, period.endDate)) return period;
-      }
       throw const LedgerException('noPeriodForDate');
     }
 
-    final range = monthlyPeriodRange(date, group.monthlyStartDay ?? 1);
+    final anchorKey = group.cycleStartDate;
+    if (anchorKey == null || !isDateKeyValid(anchorKey)) {
+      throw const LedgerException('noPeriodForDate');
+    }
+    final range = monthlyCycleRange(date, parseDateKey(anchorKey));
+    if (range == null) {
+      throw const LedgerException('noPeriodForDate');
+    }
     final startKey = range.startKey;
     final endKey = range.endKey;
 
-    final existing = await _findMonthlyPeriod(group.id, startKey);
-    if (existing != null) return existing;
+    for (final period in periods) {
+      if (period.startDate == startKey) return period;
+    }
 
     final previous = await (db.select(db.groupPeriods)
           ..where(
@@ -356,20 +381,21 @@ class LedgerService {
               startDate: startKey,
               endDate: endKey,
               budgetAmount: Value(previous?.budgetAmount),
+              isTransition: const Value(false),
               createdAt: timestamp,
               updatedAt: timestamp,
             ),
           );
     } catch (_) {
       // A concurrent call may have created it; re-query before failing.
-      final raced = await _findMonthlyPeriod(group.id, startKey);
+      final raced = await _findPeriodByStart(group.id, startKey);
       if (raced != null) return raced;
       rethrow;
     }
-    return (await _findMonthlyPeriod(group.id, startKey))!;
+    return (await _findPeriodByStart(group.id, startKey))!;
   }
 
-  Future<GroupPeriod?> _findMonthlyPeriod(String groupId, String startKey) {
+  Future<GroupPeriod?> _findPeriodByStart(String groupId, String startKey) {
     return (db.select(db.groupPeriods)
           ..where(
             (t) => t.groupId.equals(groupId) & t.startDate.equals(startKey),
@@ -379,28 +405,204 @@ class LedgerService {
 
   Future<GroupPeriod?> findPeriodForDate(ExpenseGroup group, String dateKeyValue) async {
     if (!isDateKeyValid(dateKeyValue)) return null;
-    if (group.scheduleType == scheduleMonthly) {
-      return ensurePeriodForDate(group, parseDateKey(dateKeyValue));
-    }
-    final periods = await (db.select(db.groupPeriods)
-          ..where((t) => t.groupId.equals(group.id)))
-        .get();
-    for (final period in periods) {
-      if (keyInRange(dateKeyValue, period.startDate, period.endDate)) {
-        return period;
+    try {
+      return await ensurePeriodForDate(group, parseDateKey(dateKeyValue));
+    } on LedgerException catch (error) {
+      if (error.code == 'noPeriodForDate' || error.code == 'invalidCycleStart') {
+        return null;
       }
+      rethrow;
     }
-    return null;
   }
 
   Future<void> ensureMonthlyPeriods([DateTime? date]) async {
     final target = dateOnly(date ?? now);
     final groups = await _activeGroups();
     for (final group in groups) {
-      if (group.scheduleType == scheduleMonthly) {
-        await ensurePeriodForDate(group, target);
+      if (group.scheduleType != scheduleMonthly) continue;
+      final anchorKey = group.cycleStartDate;
+      if (anchorKey == null || !isDateKeyValid(anchorKey)) continue;
+      final anchor = parseDateKey(anchorKey);
+      final ensureDate = target.isBefore(anchor) ? anchor : target;
+      try {
+        await ensurePeriodForDate(group, ensureDate);
+      } on LedgerException catch (error) {
+        if (error.code != 'noPeriodForDate') rethrow;
       }
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Monthly cycle editing
+  // -------------------------------------------------------------------------
+
+  /// Computes what changing a monthly group's cycle anchor would do, without
+  /// mutating the database. Used by the cycle sheet preview before saving.
+  Future<CycleChangePreview> previewMonthlyCycleChange(
+    String groupId,
+    String cycleStartDate,
+  ) async {
+    final group = await getGroup(groupId);
+    if (group == null) throw const LedgerException('groupNotFound');
+    if (group.scheduleType != scheduleMonthly) {
+      throw const LedgerException('notMonthlyGroup');
+    }
+    _validateCycleStart(cycleStartDate);
+    final newAnchor = parseDateKey(cycleStartDate);
+    final periods = await _periodsForGroup(groupId);
+    final entries = await (db.select(db.ledgerEntries)
+          ..where(
+            (t) => t.groupId.equals(groupId) & t.deletedAt.isNull(),
+          ))
+        .get();
+
+    final immediate =
+        periods.isEmpty || (periods.length == 1 && entries.isEmpty);
+    if (immediate) {
+      final previews = previewMonthlyCycles(newAnchor, now, count: 3);
+      return CycleChangePreview(
+        immediate: true,
+        cycleStartDate: cycleStartDate,
+        latestExisting: null,
+        transition: null,
+        newPeriods: previews,
+        copiedBudget: periods.isEmpty ? null : periods.first.budgetAmount,
+      );
+    }
+
+    periods.sort((a, b) {
+      final byEnd = b.endDate.compareTo(a.endDate);
+      if (byEnd != 0) return byEnd;
+      return b.startDate.compareTo(a.startDate);
+    });
+    final latest = periods.first;
+    final latestEnd = parseDateKey(latest.endDate);
+    final nextDay = addDays(latestEnd, 1);
+    final firstStart = nextCycleOccurrenceOnOrAfter(newAnchor, nextDay);
+
+    final newPeriods = <PeriodRange>[];
+    var cursor = firstStart;
+    for (var i = 0; i < 3; i++) {
+      final range = monthlyCycleRange(cursor, newAnchor);
+      if (range == null) break;
+      newPeriods.add(range);
+      cursor = addDays(parseDateKey(range.endKey), 1);
+    }
+
+    final transition = firstStart.isAfter(nextDay)
+        ? PeriodRange(nextDay, addDays(firstStart, -1))
+        : null;
+    return CycleChangePreview(
+      immediate: false,
+      cycleStartDate: cycleStartDate,
+      latestExisting: PeriodRange(
+        parseDateKey(latest.startDate),
+        parseDateKey(latest.endDate),
+      ),
+      transition: transition,
+      newPeriods: newPeriods,
+      copiedBudget: latest.budgetAmount,
+    );
+  }
+
+  /// Applies a monthly cycle change.
+  ///
+  /// First-period-only groups with no entries are re-dated immediately.
+  /// Every other group keeps all existing periods untouched; the new cycle
+  /// starts after the latest existing period, with a transition period when
+  /// the first new occurrence does not land on the very next day.
+  Future<void> updateMonthlyCycle(
+    String groupId,
+    String cycleStartDate,
+  ) async {
+    final group = await getGroup(groupId);
+    if (group == null) throw const LedgerException('groupNotFound');
+    if (group.scheduleType != scheduleMonthly) {
+      throw const LedgerException('notMonthlyGroup');
+    }
+    _validateCycleStart(cycleStartDate);
+    if (group.cycleStartDate == cycleStartDate) {
+      // Saving the same anchor is a no-op; do not eagerly create the next
+      // period, which would shift where a later cycle change takes effect.
+      try {
+        await ensurePeriodForDate(group, dateOnly(now));
+      } on LedgerException catch (error) {
+        if (error.code != 'noPeriodForDate') rethrow;
+      }
+      return;
+    }
+    final preview = await previewMonthlyCycleChange(groupId, cycleStartDate);
+    final timestamp = now;
+    await db.transaction(() async {
+      await (db.update(db.expenseGroups)
+            ..where((t) => t.id.equals(groupId)))
+          .write(
+        ExpenseGroupsCompanion(
+          cycleStartDate: Value(cycleStartDate),
+          updatedAt: Value(timestamp),
+        ),
+      );
+
+      if (preview.immediate) {
+        await (db.delete(db.groupPeriods)
+              ..where((t) => t.groupId.equals(groupId)))
+            .go();
+        final range = preview.newPeriods.first;
+        await db.into(db.groupPeriods).insert(
+              GroupPeriodsCompanion.insert(
+                id: _uuid.v4(),
+                groupId: groupId,
+                startDate: range.startKey,
+                endDate: range.endKey,
+                budgetAmount: Value(preview.copiedBudget),
+                isTransition: const Value(false),
+                createdAt: timestamp,
+                updatedAt: timestamp,
+              ),
+            );
+      } else {
+        if (preview.transition != null) {
+          final bridge = preview.transition!;
+          await db.into(db.groupPeriods).insert(
+                GroupPeriodsCompanion.insert(
+                  id: _uuid.v4(),
+                  groupId: groupId,
+                  startDate: bridge.startKey,
+                  endDate: bridge.endKey,
+                  budgetAmount: Value(preview.copiedBudget),
+                  isTransition: const Value(true),
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                ),
+              );
+        }
+        final first = preview.newPeriods.first;
+        final existing = await _findPeriodByStart(groupId, first.startKey);
+        if (existing == null) {
+          await db.into(db.groupPeriods).insert(
+                GroupPeriodsCompanion.insert(
+                  id: _uuid.v4(),
+                  groupId: groupId,
+                  startDate: first.startKey,
+                  endDate: first.endKey,
+                  budgetAmount: Value(preview.copiedBudget),
+                  isTransition: const Value(false),
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                ),
+              );
+        }
+      }
+
+      final updated = await getGroup(groupId);
+      if (updated != null) {
+        try {
+          await ensurePeriodForDate(updated, dateOnly(now));
+        } on LedgerException catch (error) {
+          if (error.code != 'noPeriodForDate') rethrow;
+        }
+      }
+    });
   }
 
   Future<GroupPeriod> addFixedPeriod(
@@ -564,6 +766,14 @@ class LedgerService {
             }
           }
         }
+        if (draft.debtDirection != null) {
+          if (draft.debtDirection != DebtKeys.iOwe &&
+              draft.debtDirection != DebtKeys.owedToMe) {
+            issues.add(const DraftIssue(DraftIssueCode.debtLinkInvalid));
+          } else if ((draft.personName ?? '').trim().isEmpty) {
+            issues.add(const DraftIssue(DraftIssueCode.personMissing));
+          }
+        }
       case EntryType.income:
         break;
       case EntryType.debtBorrow:
@@ -680,13 +890,32 @@ class LedgerService {
               updatedAt: timestamp,
             ),
           );
+      Person? linkedPerson;
+      final debtDirection =
+          draft.type == EntryType.expense && draft.hasDebtLink
+              ? draft.debtDirection
+              : null;
+      if (debtDirection != null) {
+        linkedPerson = await _createLinkedDebtOpening(
+          expenseId: entryId,
+          direction: debtDirection,
+          personName: draft.personName ?? '',
+          amount: draft.amount,
+          occurredOn: draft.occurredOn,
+          note: draft.note,
+          timestamp: timestamp,
+        );
+      }
       return _SavedDraft(
         draft: draft,
+        entryId: entryId,
         groupName: validated.groupName,
         groupEmoji: validated.groupEmoji,
         periodId: validated.periodId,
         periodStart: validated.periodStart,
         periodEnd: validated.periodEnd,
+        personName: linkedPerson?.name,
+        debtDirection: debtDirection,
       );
     }
 
@@ -712,6 +941,7 @@ class LedgerService {
         throw const LedgerException('overpay');
       }
     }
+    final orderKey = await _nextDebtOrderKey();
     await db.into(db.debtLedgerEntries).insert(
           DebtLedgerEntriesCompanion.insert(
             id: _uuid.v4(),
@@ -720,6 +950,7 @@ class LedgerService {
             amount: draft.amount,
             occurredOn: draft.occurredOn,
             note: Value(draft.note.trim()),
+            orderKey: Value(orderKey),
             createdAt: timestamp,
           ),
         );
@@ -728,6 +959,80 @@ class LedgerService {
       personName: person.name,
       debtId: debt.id,
     );
+  }
+
+  Future<int> _nextDebtOrderKey() async {
+    final last = await (db.select(db.debtLedgerEntries)
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.orderKey,
+                  mode: OrderingMode.desc,
+                ),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    return (last?.orderKey ?? 0) + 1;
+  }
+
+  Future<void> _pruneEmptyDebt(String debtId) async {
+    final remaining = await (db.select(db.debtLedgerEntries)
+          ..where((t) => t.debtId.equals(debtId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (remaining == null) {
+      await (db.delete(db.debts)..where((t) => t.id.equals(debtId))).go();
+    }
+  }
+
+  /// Creates the opening debt ledger entry for an expense marked as a debt.
+  /// Returns the resolved person so receipts can carry the pretty name.
+  Future<Person> _createLinkedDebtOpening({
+    required String expenseId,
+    required String direction,
+    required String personName,
+    required int amount,
+    required String occurredOn,
+    required String note,
+    required DateTime timestamp,
+  }) async {
+    final person = await _getOrCreatePerson(personName);
+    final debt = await _getOrCreateDebt(
+      person: person,
+      direction: direction,
+      openedOn: occurredOn,
+    );
+    final kind =
+        direction == DebtKeys.iOwe ? DebtKeys.borrow : DebtKeys.lend;
+    final orderKey = await _nextDebtOrderKey();
+    await db.into(db.debtLedgerEntries).insert(
+          DebtLedgerEntriesCompanion.insert(
+            id: _uuid.v4(),
+            kind: kind,
+            debtId: debt.id,
+            amount: amount,
+            occurredOn: occurredOn,
+            note: Value(note.trim()),
+            expenseId: Value(expenseId),
+            orderKey: Value(orderKey),
+            createdAt: timestamp,
+          ),
+        );
+    return person;
+  }
+
+  Future<DebtLedgerEntry?> _linkedDebtOpening(String expenseId) {
+    return (db.select(db.debtLedgerEntries)
+          ..where((t) => t.expenseId.equals(expenseId))
+          ..orderBy([(t) => OrderingTerm(expression: t.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  Future<int> _paidAmountForOpening(DebtLedgerEntry opening) async {
+    final entries = await (db.select(db.debtLedgerEntries)
+          ..where((t) => t.debtId.equals(opening.debtId)))
+        .get();
+    return allocateDebtPayments(entries)[opening.id] ?? 0;
   }
 
   Future<ReceiptItem> _buildReceipt(_SavedDraft saved) async {
@@ -745,6 +1050,9 @@ class LedgerService {
         note: draft.note.trim(),
         groupName: saved.groupName,
         groupEmoji: saved.groupEmoji,
+        personName: saved.personName,
+        entryId: saved.entryId,
+        debtDirection: saved.debtDirection,
         budgetAmount: period?.budgetAmount,
         periodSpent: spent,
         periodStart: saved.periodStart,
@@ -803,31 +1111,141 @@ class LedgerService {
         detail: validated.issues.first.code.name,
       );
     }
-    await (db.update(db.ledgerEntries)
-          ..where((t) => t.id.equals(entryId)))
-        .write(
-      LedgerEntriesCompanion(
-        amount: Value(draft.amount),
-        groupId: Value(draft.type == EntryType.expense ? draft.groupId : null),
-        periodId: Value(
-          draft.type == EntryType.expense ? validated.periodId : null,
+
+    final isExpense = draft.type.isExpense;
+    final newDirection =
+        isExpense && draft.hasDebtLink ? draft.debtDirection : null;
+    final linked = isExpense ? await _linkedDebtOpening(entryId) : null;
+    final locked =
+        linked != null && (await _paidAmountForOpening(linked)) > 0;
+
+    if (locked) {
+      final existingDirection = linked.kind == DebtKeys.borrow
+          ? DebtKeys.iOwe
+          : DebtKeys.owedToMe;
+      final linkedDebt = await (db.select(db.debts)
+            ..where((t) => t.id.equals(linked.debtId)))
+          .getSingleOrNull();
+      final linkedPerson = linkedDebt == null
+          ? null
+          : await (db.select(db.people)
+                ..where((t) => t.id.equals(linkedDebt.personId)))
+              .getSingleOrNull();
+      final personChanged = newDirection != null &&
+          normalizeAlias(draft.personName ?? '') !=
+              linkedPerson?.normalizedName;
+      final lockedChanged = draft.amount != existing.amount ||
+          draft.occurredOn != existing.occurredOn ||
+          newDirection != existingDirection ||
+          personChanged;
+      if (lockedChanged) {
+        throw const LedgerException('linkedDebtPaid');
+      }
+    }
+
+    final timestamp = now;
+    await db.transaction(() async {
+      await (db.update(db.ledgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .write(
+        LedgerEntriesCompanion(
+          amount: Value(draft.amount),
+          groupId: Value(isExpense ? draft.groupId : null),
+          periodId: Value(isExpense ? validated.periodId : null),
+          occurredOn: Value(draft.occurredOn),
+          note: Value(draft.note.trim()),
+          updatedAt: Value(timestamp),
         ),
-        occurredOn: Value(draft.occurredOn),
-        note: Value(draft.note.trim()),
-        updatedAt: Value(now),
-      ),
-    );
+      );
+      if (!isExpense) return;
+
+      if (newDirection == null) {
+        if (linked != null) {
+          // paid == 0 here, otherwise the lock check above threw.
+          await (db.delete(db.debtLedgerEntries)
+                ..where((t) => t.id.equals(linked.id)))
+              .go();
+          await _pruneEmptyDebt(linked.debtId);
+        }
+        return;
+      }
+
+      final newKind =
+          newDirection == DebtKeys.iOwe ? DebtKeys.borrow : DebtKeys.lend;
+      if (linked != null) {
+        final linkedDebt = await (db.select(db.debts)
+              ..where((t) => t.id.equals(linked.debtId)))
+            .getSingleOrNull();
+        final linkedPerson = linkedDebt == null
+            ? null
+            : await (db.select(db.people)
+                  ..where((t) => t.id.equals(linkedDebt.personId)))
+                .getSingleOrNull();
+        final personName = _prettyName(draft.personName ?? '');
+        final samePerson = linkedPerson != null &&
+            linkedPerson.normalizedName == normalizeAlias(personName);
+        if (samePerson && linked.kind == newKind) {
+          await (db.update(db.debtLedgerEntries)
+                ..where((t) => t.id.equals(linked.id)))
+              .write(
+            DebtLedgerEntriesCompanion(
+              amount: Value(draft.amount),
+              occurredOn: Value(draft.occurredOn),
+              note: Value(draft.note.trim()),
+            ),
+          );
+        } else {
+          await (db.delete(db.debtLedgerEntries)
+                ..where((t) => t.id.equals(linked.id)))
+              .go();
+          await _pruneEmptyDebt(linked.debtId);
+          await _createLinkedDebtOpening(
+            expenseId: entryId,
+            direction: newDirection,
+            personName: personName,
+            amount: draft.amount,
+            occurredOn: draft.occurredOn,
+            note: draft.note,
+            timestamp: timestamp,
+          );
+        }
+      } else {
+        await _createLinkedDebtOpening(
+          expenseId: entryId,
+          direction: newDirection,
+          personName: draft.personName ?? '',
+          amount: draft.amount,
+          occurredOn: draft.occurredOn,
+          note: draft.note,
+          timestamp: timestamp,
+        );
+      }
+    });
   }
 
   Future<void> deleteLedgerEntry(String entryId) async {
-    await (db.update(db.ledgerEntries)
-          ..where((t) => t.id.equals(entryId)))
-        .write(
-      LedgerEntriesCompanion(
-        deletedAt: Value(now),
-        updatedAt: Value(now),
-      ),
-    );
+    final linked = await _linkedDebtOpening(entryId);
+    if (linked != null) {
+      final paid = await _paidAmountForOpening(linked);
+      if (paid > 0) throw const LedgerException('linkedDebtPaid');
+    }
+    final timestamp = now;
+    await db.transaction(() async {
+      if (linked != null) {
+        await (db.delete(db.debtLedgerEntries)
+              ..where((t) => t.id.equals(linked.id)))
+            .go();
+        await _pruneEmptyDebt(linked.debtId);
+      }
+      await (db.update(db.ledgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .write(
+        LedgerEntriesCompanion(
+          deletedAt: Value(timestamp),
+          updatedAt: Value(timestamp),
+        ),
+      );
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -915,13 +1333,24 @@ class LedgerService {
           ..where((t) => t.id.equals(entryId)))
         .getSingleOrNull();
     if (entry == null) throw const LedgerException('debtEntryNotFound');
-    final balance = await _debtBalance(entry.debtId);
+    final entries = await (db.select(db.debtLedgerEntries)
+          ..where((t) => t.debtId.equals(entry.debtId)))
+        .get();
+    if (entry.expenseId != null &&
+        (allocateDebtPayments(entries)[entry.id] ?? 0) > 0) {
+      throw const LedgerException('linkedDebtPaid');
+    }
+    final balance = computeDebtBalance(entries);
     final delta = debtEntryDelta(entry);
     if (balance - delta < 0) {
       throw const LedgerException('wouldNegativeBalance');
     }
-    await (db.delete(db.debtLedgerEntries)..where((t) => t.id.equals(entryId)))
-        .go();
+    await db.transaction(() async {
+      await (db.delete(db.debtLedgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .go();
+      await _pruneEmptyDebt(entry.debtId);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1038,7 +1467,7 @@ class LedgerService {
 
     final data = <String, dynamic>{
       'app': 'broke_buddy',
-      'version': 1,
+      'version': 3,
       'exportedAt': now.toUtc().toIso8601String(),
       'groups': [
         for (final g in groups)
@@ -1048,7 +1477,7 @@ class LedgerService {
             'emoji': g.emoji,
             'colorValue': g.colorValue,
             'scheduleType': g.scheduleType,
-            'monthlyStartDay': g.monthlyStartDay,
+            'cycleStartDate': g.cycleStartDate,
             'sortOrder': g.sortOrder,
             'archivedAt': g.archivedAt?.toIso8601String(),
             'createdAt': g.createdAt.toIso8601String(),
@@ -1072,6 +1501,7 @@ class LedgerService {
             'startDate': p.startDate,
             'endDate': p.endDate,
             'budgetAmount': p.budgetAmount,
+            'isTransition': p.isTransition,
             'createdAt': p.createdAt.toIso8601String(),
             'updatedAt': p.updatedAt.toIso8601String(),
           },
@@ -1123,6 +1553,8 @@ class LedgerService {
             'amount': e.amount,
             'occurredOn': e.occurredOn,
             'note': e.note,
+            'expenseId': e.expenseId,
+            'orderKey': e.orderKey,
             'createdAt': e.createdAt.toIso8601String(),
           },
       ],
@@ -1173,9 +1605,10 @@ class LedgerService {
     } catch (_) {
       throw const LedgerException('backupInvalid');
     }
+    final version = decoded is Map ? decoded['version'] : null;
     if (decoded is! Map<String, dynamic> ||
         decoded['app'] != 'broke_buddy' ||
-        decoded['version'] != 1) {
+        (version != 2 && version != 3)) {
       throw const LedgerException('backupInvalid');
     }
 
@@ -1211,7 +1644,7 @@ class LedgerService {
                   emoji: Value(g['emoji'] as String? ?? ''),
                   colorValue: Value((g['colorValue'] as num?)?.toInt() ?? 0xFF2F6B4F),
                   scheduleType: g['scheduleType'] as String,
-                  monthlyStartDay: Value((g['monthlyStartDay'] as num?)?.toInt()),
+                  cycleStartDate: Value(g['cycleStartDate'] as String?),
                   sortOrder: Value((g['sortOrder'] as num?)?.toInt() ?? 0),
                   archivedAt: Value(_dt(g['archivedAt'])),
                   createdAt: _dt(g['createdAt']) ?? now,
@@ -1237,6 +1670,7 @@ class LedgerService {
                   startDate: p['startDate'] as String,
                   endDate: p['endDate'] as String,
                   budgetAmount: Value((p['budgetAmount'] as num?)?.toInt()),
+                  isTransition: Value(p['isTransition'] as bool? ?? false),
                   createdAt: _dt(p['createdAt']) ?? now,
                   updatedAt: _dt(p['updatedAt']) ?? now,
                 ),
@@ -1292,6 +1726,8 @@ class LedgerService {
                   amount: (e['amount'] as num).toInt(),
                   occurredOn: e['occurredOn'] as String,
                   note: Value(e['note'] as String? ?? ''),
+                  expenseId: Value(e['expenseId'] as String?),
+                  orderKey: Value((e['orderKey'] as num?)?.toInt() ?? 0),
                   createdAt: _dt(e['createdAt']) ?? now,
                 ),
               );
@@ -1354,6 +1790,87 @@ int debtEntryDelta(DebtLedgerEntry entry) {
   };
 }
 
+int _compareDebtEntries(DebtLedgerEntry a, DebtLedgerEntry b) {
+  final byDate = a.occurredOn.compareTo(b.occurredOn);
+  if (byDate != 0) return byDate;
+  final byOrder = a.orderKey.compareTo(b.orderKey);
+  if (byOrder != 0) return byOrder;
+  final byCreated = a.createdAt.compareTo(b.createdAt);
+  if (byCreated != 0) return byCreated;
+  return a.id.compareTo(b.id);
+}
+
+/// Allocates settlement entries (`repay`/`collect`) to opening entries
+/// (`borrow`/`lend`) oldest-first, per debt account. Returns a map of opening
+/// entry id -> paid amount. Entries may cover multiple debts.
+Map<String, int> allocateDebtPayments(Iterable<DebtLedgerEntry> entries) {
+  final byDebt = <String, List<DebtLedgerEntry>>{};
+  for (final entry in entries) {
+    byDebt.putIfAbsent(entry.debtId, () => []).add(entry);
+  }
+  final paid = <String, int>{};
+  for (final debtEntries in byDebt.values) {
+    final openings = debtEntries
+        .where((e) => debtEntryDelta(e) > 0)
+        .toList()
+      ..sort(_compareDebtEntries);
+    final settlements = debtEntries
+        .where((e) => debtEntryDelta(e) < 0)
+        .toList()
+      ..sort(_compareDebtEntries);
+    var settlementIndex = 0;
+    var settlementLeft =
+        settlements.isEmpty ? 0 : -debtEntryDelta(settlements.first);
+    for (final opening in openings) {
+      var remaining = opening.amount;
+      while (remaining > 0 && settlementIndex < settlements.length) {
+        final take = remaining < settlementLeft ? remaining : settlementLeft;
+        paid[opening.id] = (paid[opening.id] ?? 0) + take;
+        remaining -= take;
+        settlementLeft -= take;
+        if (settlementLeft == 0) {
+          settlementIndex++;
+          if (settlementIndex < settlements.length) {
+            settlementLeft = -debtEntryDelta(settlements[settlementIndex]);
+          }
+        }
+      }
+    }
+  }
+  return paid;
+}
+
+/// Builds the live linked-debt status for every expense that has an opening
+/// debt ledger entry tagged with its `expenseId`.
+Map<String, ExpenseDebtStatus> buildExpenseDebtStatuses({
+  required Iterable<DebtLedgerEntry> debtEntries,
+  required Iterable<Debt> debts,
+  required Iterable<Person> people,
+}) {
+  final entryList = debtEntries.toList(growable: false);
+  final paid = allocateDebtPayments(entryList);
+  final debtsById = {for (final debt in debts) debt.id: debt};
+  final peopleById = {for (final person in people) person.id: person};
+  final statuses = <String, ExpenseDebtStatus>{};
+  for (final entry in entryList) {
+    final expenseId = entry.expenseId;
+    if (expenseId == null || debtEntryDelta(entry) <= 0) continue;
+    final debt = debtsById[entry.debtId];
+    if (debt == null) continue;
+    final person = peopleById[debt.personId];
+    if (person == null) continue;
+    statuses[expenseId] = ExpenseDebtStatus(
+      expenseId: expenseId,
+      debtId: debt.id,
+      personName: person.name,
+      direction: debt.direction,
+      total: entry.amount,
+      paid: paid[entry.id] ?? 0,
+    );
+  }
+  return statuses;
+}
+
 class _StarterGroup {
   final String emoji;
   final String name;
@@ -1370,6 +1887,7 @@ class _StarterGroup {
 
 class _SavedDraft {
   final EntryDraft draft;
+  final String? entryId;
   final String? groupName;
   final String? groupEmoji;
   final String? periodId;
@@ -1377,9 +1895,11 @@ class _SavedDraft {
   final String? periodEnd;
   final String? personName;
   final String? debtId;
+  final String? debtDirection;
 
   const _SavedDraft({
     required this.draft,
+    this.entryId,
     this.groupName,
     this.groupEmoji,
     this.periodId,
@@ -1387,5 +1907,6 @@ class _SavedDraft {
     this.periodEnd,
     this.personName,
     this.debtId,
+    this.debtDirection,
   });
 }

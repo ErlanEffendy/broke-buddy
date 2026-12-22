@@ -64,15 +64,15 @@ class $ExpenseGroupsTable extends ExpenseGroups
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _monthlyStartDayMeta = const VerificationMeta(
-    'monthlyStartDay',
+  static const VerificationMeta _cycleStartDateMeta = const VerificationMeta(
+    'cycleStartDate',
   );
   @override
-  late final GeneratedColumn<int> monthlyStartDay = GeneratedColumn<int>(
-    'monthly_start_day',
+  late final GeneratedColumn<String> cycleStartDate = GeneratedColumn<String>(
+    'cycle_start_date',
     aliasedName,
     true,
-    type: DriftSqlType.int,
+    type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _sortOrderMeta = const VerificationMeta(
@@ -127,7 +127,7 @@ class $ExpenseGroupsTable extends ExpenseGroups
     emoji,
     colorValue,
     scheduleType,
-    monthlyStartDay,
+    cycleStartDate,
     sortOrder,
     archivedAt,
     createdAt,
@@ -181,12 +181,12 @@ class $ExpenseGroupsTable extends ExpenseGroups
     } else if (isInserting) {
       context.missing(_scheduleTypeMeta);
     }
-    if (data.containsKey('monthly_start_day')) {
+    if (data.containsKey('cycle_start_date')) {
       context.handle(
-        _monthlyStartDayMeta,
-        monthlyStartDay.isAcceptableOrUnknown(
-          data['monthly_start_day']!,
-          _monthlyStartDayMeta,
+        _cycleStartDateMeta,
+        cycleStartDate.isAcceptableOrUnknown(
+          data['cycle_start_date']!,
+          _cycleStartDateMeta,
         ),
       );
     }
@@ -247,9 +247,9 @@ class $ExpenseGroupsTable extends ExpenseGroups
         DriftSqlType.string,
         data['${effectivePrefix}schedule_type'],
       )!,
-      monthlyStartDay: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}monthly_start_day'],
+      cycleStartDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cycle_start_date'],
       ),
       sortOrder: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -285,8 +285,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
   /// `monthly` or `fixed`.
   final String scheduleType;
 
-  /// 1..28, only set for monthly groups.
-  final int? monthlyStartDay;
+  /// Anchor cycle start date (`yyyy-MM-dd`) for `monthly` groups. Periods
+  /// repeat from this date with automatic end dates.
+  final String? cycleStartDate;
   final int sortOrder;
   final DateTime? archivedAt;
   final DateTime createdAt;
@@ -297,7 +298,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     required this.emoji,
     required this.colorValue,
     required this.scheduleType,
-    this.monthlyStartDay,
+    this.cycleStartDate,
     required this.sortOrder,
     this.archivedAt,
     required this.createdAt,
@@ -311,8 +312,8 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     map['emoji'] = Variable<String>(emoji);
     map['color_value'] = Variable<int>(colorValue);
     map['schedule_type'] = Variable<String>(scheduleType);
-    if (!nullToAbsent || monthlyStartDay != null) {
-      map['monthly_start_day'] = Variable<int>(monthlyStartDay);
+    if (!nullToAbsent || cycleStartDate != null) {
+      map['cycle_start_date'] = Variable<String>(cycleStartDate);
     }
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || archivedAt != null) {
@@ -330,9 +331,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       emoji: Value(emoji),
       colorValue: Value(colorValue),
       scheduleType: Value(scheduleType),
-      monthlyStartDay: monthlyStartDay == null && nullToAbsent
+      cycleStartDate: cycleStartDate == null && nullToAbsent
           ? const Value.absent()
-          : Value(monthlyStartDay),
+          : Value(cycleStartDate),
       sortOrder: Value(sortOrder),
       archivedAt: archivedAt == null && nullToAbsent
           ? const Value.absent()
@@ -353,7 +354,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       emoji: serializer.fromJson<String>(json['emoji']),
       colorValue: serializer.fromJson<int>(json['colorValue']),
       scheduleType: serializer.fromJson<String>(json['scheduleType']),
-      monthlyStartDay: serializer.fromJson<int?>(json['monthlyStartDay']),
+      cycleStartDate: serializer.fromJson<String?>(json['cycleStartDate']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       archivedAt: serializer.fromJson<DateTime?>(json['archivedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -369,7 +370,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       'emoji': serializer.toJson<String>(emoji),
       'colorValue': serializer.toJson<int>(colorValue),
       'scheduleType': serializer.toJson<String>(scheduleType),
-      'monthlyStartDay': serializer.toJson<int?>(monthlyStartDay),
+      'cycleStartDate': serializer.toJson<String?>(cycleStartDate),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'archivedAt': serializer.toJson<DateTime?>(archivedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -383,7 +384,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     String? emoji,
     int? colorValue,
     String? scheduleType,
-    Value<int?> monthlyStartDay = const Value.absent(),
+    Value<String?> cycleStartDate = const Value.absent(),
     int? sortOrder,
     Value<DateTime?> archivedAt = const Value.absent(),
     DateTime? createdAt,
@@ -394,9 +395,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     emoji: emoji ?? this.emoji,
     colorValue: colorValue ?? this.colorValue,
     scheduleType: scheduleType ?? this.scheduleType,
-    monthlyStartDay: monthlyStartDay.present
-        ? monthlyStartDay.value
-        : this.monthlyStartDay,
+    cycleStartDate: cycleStartDate.present
+        ? cycleStartDate.value
+        : this.cycleStartDate,
     sortOrder: sortOrder ?? this.sortOrder,
     archivedAt: archivedAt.present ? archivedAt.value : this.archivedAt,
     createdAt: createdAt ?? this.createdAt,
@@ -413,9 +414,9 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
       scheduleType: data.scheduleType.present
           ? data.scheduleType.value
           : this.scheduleType,
-      monthlyStartDay: data.monthlyStartDay.present
-          ? data.monthlyStartDay.value
-          : this.monthlyStartDay,
+      cycleStartDate: data.cycleStartDate.present
+          ? data.cycleStartDate.value
+          : this.cycleStartDate,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       archivedAt: data.archivedAt.present
           ? data.archivedAt.value
@@ -433,7 +434,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
           ..write('emoji: $emoji, ')
           ..write('colorValue: $colorValue, ')
           ..write('scheduleType: $scheduleType, ')
-          ..write('monthlyStartDay: $monthlyStartDay, ')
+          ..write('cycleStartDate: $cycleStartDate, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('archivedAt: $archivedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -449,7 +450,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
     emoji,
     colorValue,
     scheduleType,
-    monthlyStartDay,
+    cycleStartDate,
     sortOrder,
     archivedAt,
     createdAt,
@@ -464,7 +465,7 @@ class ExpenseGroup extends DataClass implements Insertable<ExpenseGroup> {
           other.emoji == this.emoji &&
           other.colorValue == this.colorValue &&
           other.scheduleType == this.scheduleType &&
-          other.monthlyStartDay == this.monthlyStartDay &&
+          other.cycleStartDate == this.cycleStartDate &&
           other.sortOrder == this.sortOrder &&
           other.archivedAt == this.archivedAt &&
           other.createdAt == this.createdAt &&
@@ -477,7 +478,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
   final Value<String> emoji;
   final Value<int> colorValue;
   final Value<String> scheduleType;
-  final Value<int?> monthlyStartDay;
+  final Value<String?> cycleStartDate;
   final Value<int> sortOrder;
   final Value<DateTime?> archivedAt;
   final Value<DateTime> createdAt;
@@ -489,7 +490,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     this.emoji = const Value.absent(),
     this.colorValue = const Value.absent(),
     this.scheduleType = const Value.absent(),
-    this.monthlyStartDay = const Value.absent(),
+    this.cycleStartDate = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.archivedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -502,7 +503,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     this.emoji = const Value.absent(),
     this.colorValue = const Value.absent(),
     required String scheduleType,
-    this.monthlyStartDay = const Value.absent(),
+    this.cycleStartDate = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.archivedAt = const Value.absent(),
     required DateTime createdAt,
@@ -519,7 +520,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     Expression<String>? emoji,
     Expression<int>? colorValue,
     Expression<String>? scheduleType,
-    Expression<int>? monthlyStartDay,
+    Expression<String>? cycleStartDate,
     Expression<int>? sortOrder,
     Expression<DateTime>? archivedAt,
     Expression<DateTime>? createdAt,
@@ -532,7 +533,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
       if (emoji != null) 'emoji': emoji,
       if (colorValue != null) 'color_value': colorValue,
       if (scheduleType != null) 'schedule_type': scheduleType,
-      if (monthlyStartDay != null) 'monthly_start_day': monthlyStartDay,
+      if (cycleStartDate != null) 'cycle_start_date': cycleStartDate,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (archivedAt != null) 'archived_at': archivedAt,
       if (createdAt != null) 'created_at': createdAt,
@@ -547,7 +548,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     Value<String>? emoji,
     Value<int>? colorValue,
     Value<String>? scheduleType,
-    Value<int?>? monthlyStartDay,
+    Value<String?>? cycleStartDate,
     Value<int>? sortOrder,
     Value<DateTime?>? archivedAt,
     Value<DateTime>? createdAt,
@@ -560,7 +561,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
       emoji: emoji ?? this.emoji,
       colorValue: colorValue ?? this.colorValue,
       scheduleType: scheduleType ?? this.scheduleType,
-      monthlyStartDay: monthlyStartDay ?? this.monthlyStartDay,
+      cycleStartDate: cycleStartDate ?? this.cycleStartDate,
       sortOrder: sortOrder ?? this.sortOrder,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -587,8 +588,8 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
     if (scheduleType.present) {
       map['schedule_type'] = Variable<String>(scheduleType.value);
     }
-    if (monthlyStartDay.present) {
-      map['monthly_start_day'] = Variable<int>(monthlyStartDay.value);
+    if (cycleStartDate.present) {
+      map['cycle_start_date'] = Variable<String>(cycleStartDate.value);
     }
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
@@ -616,7 +617,7 @@ class ExpenseGroupsCompanion extends UpdateCompanion<ExpenseGroup> {
           ..write('emoji: $emoji, ')
           ..write('colorValue: $colorValue, ')
           ..write('scheduleType: $scheduleType, ')
-          ..write('monthlyStartDay: $monthlyStartDay, ')
+          ..write('cycleStartDate: $cycleStartDate, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('archivedAt: $archivedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -1000,6 +1001,21 @@ class $GroupPeriodsTable extends GroupPeriods
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isTransitionMeta = const VerificationMeta(
+    'isTransition',
+  );
+  @override
+  late final GeneratedColumn<bool> isTransition = GeneratedColumn<bool>(
+    'is_transition',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_transition" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1029,6 +1045,7 @@ class $GroupPeriodsTable extends GroupPeriods
     startDate,
     endDate,
     budgetAmount,
+    isTransition,
     createdAt,
     updatedAt,
   ];
@@ -1082,6 +1099,15 @@ class $GroupPeriodsTable extends GroupPeriods
         ),
       );
     }
+    if (data.containsKey('is_transition')) {
+      context.handle(
+        _isTransitionMeta,
+        isTransition.isAcceptableOrUnknown(
+          data['is_transition']!,
+          _isTransitionMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1131,6 +1157,10 @@ class $GroupPeriodsTable extends GroupPeriods
         DriftSqlType.int,
         data['${effectivePrefix}budget_amount'],
       ),
+      isTransition: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_transition'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1158,6 +1188,10 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
 
   /// Null means the period has no budget.
   final int? budgetAmount;
+
+  /// True for a one-off bridge period created when a monthly group's cycle
+  /// changes while existing periods must stay untouched.
+  final bool isTransition;
   final DateTime createdAt;
   final DateTime updatedAt;
   const GroupPeriod({
@@ -1166,6 +1200,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
     required this.startDate,
     required this.endDate,
     this.budgetAmount,
+    required this.isTransition,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -1179,6 +1214,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
     if (!nullToAbsent || budgetAmount != null) {
       map['budget_amount'] = Variable<int>(budgetAmount);
     }
+    map['is_transition'] = Variable<bool>(isTransition);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -1193,6 +1229,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
       budgetAmount: budgetAmount == null && nullToAbsent
           ? const Value.absent()
           : Value(budgetAmount),
+      isTransition: Value(isTransition),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -1209,6 +1246,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
       startDate: serializer.fromJson<String>(json['startDate']),
       endDate: serializer.fromJson<String>(json['endDate']),
       budgetAmount: serializer.fromJson<int?>(json['budgetAmount']),
+      isTransition: serializer.fromJson<bool>(json['isTransition']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1222,6 +1260,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
       'startDate': serializer.toJson<String>(startDate),
       'endDate': serializer.toJson<String>(endDate),
       'budgetAmount': serializer.toJson<int?>(budgetAmount),
+      'isTransition': serializer.toJson<bool>(isTransition),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1233,6 +1272,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
     String? startDate,
     String? endDate,
     Value<int?> budgetAmount = const Value.absent(),
+    bool? isTransition,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => GroupPeriod(
@@ -1241,6 +1281,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
     startDate: startDate ?? this.startDate,
     endDate: endDate ?? this.endDate,
     budgetAmount: budgetAmount.present ? budgetAmount.value : this.budgetAmount,
+    isTransition: isTransition ?? this.isTransition,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -1253,6 +1294,9 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
       budgetAmount: data.budgetAmount.present
           ? data.budgetAmount.value
           : this.budgetAmount,
+      isTransition: data.isTransition.present
+          ? data.isTransition.value
+          : this.isTransition,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1266,6 +1310,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
           ..write('budgetAmount: $budgetAmount, ')
+          ..write('isTransition: $isTransition, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1279,6 +1324,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
     startDate,
     endDate,
     budgetAmount,
+    isTransition,
     createdAt,
     updatedAt,
   );
@@ -1291,6 +1337,7 @@ class GroupPeriod extends DataClass implements Insertable<GroupPeriod> {
           other.startDate == this.startDate &&
           other.endDate == this.endDate &&
           other.budgetAmount == this.budgetAmount &&
+          other.isTransition == this.isTransition &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1301,6 +1348,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
   final Value<String> startDate;
   final Value<String> endDate;
   final Value<int?> budgetAmount;
+  final Value<bool> isTransition;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -1310,6 +1358,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
     this.budgetAmount = const Value.absent(),
+    this.isTransition = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1320,6 +1369,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
     required String startDate,
     required String endDate,
     this.budgetAmount = const Value.absent(),
+    this.isTransition = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -1335,6 +1385,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
     Expression<String>? startDate,
     Expression<String>? endDate,
     Expression<int>? budgetAmount,
+    Expression<bool>? isTransition,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -1345,6 +1396,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
       if (startDate != null) 'start_date': startDate,
       if (endDate != null) 'end_date': endDate,
       if (budgetAmount != null) 'budget_amount': budgetAmount,
+      if (isTransition != null) 'is_transition': isTransition,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1357,6 +1409,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
     Value<String>? startDate,
     Value<String>? endDate,
     Value<int?>? budgetAmount,
+    Value<bool>? isTransition,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -1367,6 +1420,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       budgetAmount: budgetAmount ?? this.budgetAmount,
+      isTransition: isTransition ?? this.isTransition,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1391,6 +1445,9 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
     if (budgetAmount.present) {
       map['budget_amount'] = Variable<int>(budgetAmount.value);
     }
+    if (isTransition.present) {
+      map['is_transition'] = Variable<bool>(isTransition.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1411,6 +1468,7 @@ class GroupPeriodsCompanion extends UpdateCompanion<GroupPeriod> {
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
           ..write('budgetAmount: $budgetAmount, ')
+          ..write('isTransition: $isTransition, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2970,6 +3028,29 @@ class $DebtLedgerEntriesTable extends DebtLedgerEntries
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _expenseIdMeta = const VerificationMeta(
+    'expenseId',
+  );
+  @override
+  late final GeneratedColumn<String> expenseId = GeneratedColumn<String>(
+    'expense_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _orderKeyMeta = const VerificationMeta(
+    'orderKey',
+  );
+  @override
+  late final GeneratedColumn<int> orderKey = GeneratedColumn<int>(
+    'order_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2989,6 +3070,8 @@ class $DebtLedgerEntriesTable extends DebtLedgerEntries
     amount,
     occurredOn,
     note,
+    expenseId,
+    orderKey,
     createdAt,
   ];
   @override
@@ -3046,6 +3129,18 @@ class $DebtLedgerEntriesTable extends DebtLedgerEntries
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('expense_id')) {
+      context.handle(
+        _expenseIdMeta,
+        expenseId.isAcceptableOrUnknown(data['expense_id']!, _expenseIdMeta),
+      );
+    }
+    if (data.containsKey('order_key')) {
+      context.handle(
+        _orderKeyMeta,
+        orderKey.isAcceptableOrUnknown(data['order_key']!, _orderKeyMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3087,6 +3182,14 @@ class $DebtLedgerEntriesTable extends DebtLedgerEntries
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       )!,
+      expenseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expense_id'],
+      ),
+      orderKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order_key'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3109,6 +3212,14 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
   final int amount;
   final String occurredOn;
   final String note;
+
+  /// Set on opening `borrow`/`lend` entries created by an expense marked as a
+  /// debt. Null for standalone debts and for settlement entries.
+  final String? expenseId;
+
+  /// Strictly increasing insertion order used to allocate settlements FIFO
+  /// even when timestamps land in the same second.
+  final int orderKey;
   final DateTime createdAt;
   const DebtLedgerEntry({
     required this.id,
@@ -3117,6 +3228,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
     required this.amount,
     required this.occurredOn,
     required this.note,
+    this.expenseId,
+    required this.orderKey,
     required this.createdAt,
   });
   @override
@@ -3128,6 +3241,10 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
     map['amount'] = Variable<int>(amount);
     map['occurred_on'] = Variable<String>(occurredOn);
     map['note'] = Variable<String>(note);
+    if (!nullToAbsent || expenseId != null) {
+      map['expense_id'] = Variable<String>(expenseId);
+    }
+    map['order_key'] = Variable<int>(orderKey);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -3140,6 +3257,10 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
       amount: Value(amount),
       occurredOn: Value(occurredOn),
       note: Value(note),
+      expenseId: expenseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expenseId),
+      orderKey: Value(orderKey),
       createdAt: Value(createdAt),
     );
   }
@@ -3156,6 +3277,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
       amount: serializer.fromJson<int>(json['amount']),
       occurredOn: serializer.fromJson<String>(json['occurredOn']),
       note: serializer.fromJson<String>(json['note']),
+      expenseId: serializer.fromJson<String?>(json['expenseId']),
+      orderKey: serializer.fromJson<int>(json['orderKey']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -3169,6 +3292,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
       'amount': serializer.toJson<int>(amount),
       'occurredOn': serializer.toJson<String>(occurredOn),
       'note': serializer.toJson<String>(note),
+      'expenseId': serializer.toJson<String?>(expenseId),
+      'orderKey': serializer.toJson<int>(orderKey),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -3180,6 +3305,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
     int? amount,
     String? occurredOn,
     String? note,
+    Value<String?> expenseId = const Value.absent(),
+    int? orderKey,
     DateTime? createdAt,
   }) => DebtLedgerEntry(
     id: id ?? this.id,
@@ -3188,6 +3315,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
     amount: amount ?? this.amount,
     occurredOn: occurredOn ?? this.occurredOn,
     note: note ?? this.note,
+    expenseId: expenseId.present ? expenseId.value : this.expenseId,
+    orderKey: orderKey ?? this.orderKey,
     createdAt: createdAt ?? this.createdAt,
   );
   DebtLedgerEntry copyWithCompanion(DebtLedgerEntriesCompanion data) {
@@ -3200,6 +3329,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
           ? data.occurredOn.value
           : this.occurredOn,
       note: data.note.present ? data.note.value : this.note,
+      expenseId: data.expenseId.present ? data.expenseId.value : this.expenseId,
+      orderKey: data.orderKey.present ? data.orderKey.value : this.orderKey,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -3213,14 +3344,25 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
           ..write('amount: $amount, ')
           ..write('occurredOn: $occurredOn, ')
           ..write('note: $note, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('orderKey: $orderKey, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, kind, debtId, amount, occurredOn, note, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    debtId,
+    amount,
+    occurredOn,
+    note,
+    expenseId,
+    orderKey,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3231,6 +3373,8 @@ class DebtLedgerEntry extends DataClass implements Insertable<DebtLedgerEntry> {
           other.amount == this.amount &&
           other.occurredOn == this.occurredOn &&
           other.note == this.note &&
+          other.expenseId == this.expenseId &&
+          other.orderKey == this.orderKey &&
           other.createdAt == this.createdAt);
 }
 
@@ -3241,6 +3385,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
   final Value<int> amount;
   final Value<String> occurredOn;
   final Value<String> note;
+  final Value<String?> expenseId;
+  final Value<int> orderKey;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const DebtLedgerEntriesCompanion({
@@ -3250,6 +3396,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
     this.amount = const Value.absent(),
     this.occurredOn = const Value.absent(),
     this.note = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.orderKey = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3260,6 +3408,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
     required int amount,
     required String occurredOn,
     this.note = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.orderKey = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -3275,6 +3425,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
     Expression<int>? amount,
     Expression<String>? occurredOn,
     Expression<String>? note,
+    Expression<String>? expenseId,
+    Expression<int>? orderKey,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -3285,6 +3437,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
       if (amount != null) 'amount': amount,
       if (occurredOn != null) 'occurred_on': occurredOn,
       if (note != null) 'note': note,
+      if (expenseId != null) 'expense_id': expenseId,
+      if (orderKey != null) 'order_key': orderKey,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3297,6 +3451,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
     Value<int>? amount,
     Value<String>? occurredOn,
     Value<String>? note,
+    Value<String?>? expenseId,
+    Value<int>? orderKey,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -3307,6 +3463,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
       amount: amount ?? this.amount,
       occurredOn: occurredOn ?? this.occurredOn,
       note: note ?? this.note,
+      expenseId: expenseId ?? this.expenseId,
+      orderKey: orderKey ?? this.orderKey,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3333,6 +3491,12 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (expenseId.present) {
+      map['expense_id'] = Variable<String>(expenseId.value);
+    }
+    if (orderKey.present) {
+      map['order_key'] = Variable<int>(orderKey.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3351,6 +3515,8 @@ class DebtLedgerEntriesCompanion extends UpdateCompanion<DebtLedgerEntry> {
           ..write('amount: $amount, ')
           ..write('occurredOn: $occurredOn, ')
           ..write('note: $note, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('orderKey: $orderKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4009,7 +4175,7 @@ typedef $$ExpenseGroupsTableCreateCompanionBuilder =
       Value<String> emoji,
       Value<int> colorValue,
       required String scheduleType,
-      Value<int?> monthlyStartDay,
+      Value<String?> cycleStartDate,
       Value<int> sortOrder,
       Value<DateTime?> archivedAt,
       required DateTime createdAt,
@@ -4023,7 +4189,7 @@ typedef $$ExpenseGroupsTableUpdateCompanionBuilder =
       Value<String> emoji,
       Value<int> colorValue,
       Value<String> scheduleType,
-      Value<int?> monthlyStartDay,
+      Value<String?> cycleStartDate,
       Value<int> sortOrder,
       Value<DateTime?> archivedAt,
       Value<DateTime> createdAt,
@@ -4065,8 +4231,8 @@ class $$ExpenseGroupsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get monthlyStartDay => $composableBuilder(
-    column: $table.monthlyStartDay,
+  ColumnFilters<String> get cycleStartDate => $composableBuilder(
+    column: $table.cycleStartDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4125,8 +4291,8 @@ class $$ExpenseGroupsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get monthlyStartDay => $composableBuilder(
-    column: $table.monthlyStartDay,
+  ColumnOrderings<String> get cycleStartDate => $composableBuilder(
+    column: $table.cycleStartDate,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4179,8 +4345,8 @@ class $$ExpenseGroupsTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get monthlyStartDay => $composableBuilder(
-    column: $table.monthlyStartDay,
+  GeneratedColumn<String> get cycleStartDate => $composableBuilder(
+    column: $table.cycleStartDate,
     builder: (column) => column,
   );
 
@@ -4235,7 +4401,7 @@ class $$ExpenseGroupsTableTableManager
                 Value<String> emoji = const Value.absent(),
                 Value<int> colorValue = const Value.absent(),
                 Value<String> scheduleType = const Value.absent(),
-                Value<int?> monthlyStartDay = const Value.absent(),
+                Value<String?> cycleStartDate = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<DateTime?> archivedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -4247,7 +4413,7 @@ class $$ExpenseGroupsTableTableManager
                 emoji: emoji,
                 colorValue: colorValue,
                 scheduleType: scheduleType,
-                monthlyStartDay: monthlyStartDay,
+                cycleStartDate: cycleStartDate,
                 sortOrder: sortOrder,
                 archivedAt: archivedAt,
                 createdAt: createdAt,
@@ -4261,7 +4427,7 @@ class $$ExpenseGroupsTableTableManager
                 Value<String> emoji = const Value.absent(),
                 Value<int> colorValue = const Value.absent(),
                 required String scheduleType,
-                Value<int?> monthlyStartDay = const Value.absent(),
+                Value<String?> cycleStartDate = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<DateTime?> archivedAt = const Value.absent(),
                 required DateTime createdAt,
@@ -4273,7 +4439,7 @@ class $$ExpenseGroupsTableTableManager
                 emoji: emoji,
                 colorValue: colorValue,
                 scheduleType: scheduleType,
-                monthlyStartDay: monthlyStartDay,
+                cycleStartDate: cycleStartDate,
                 sortOrder: sortOrder,
                 archivedAt: archivedAt,
                 createdAt: createdAt,
@@ -4493,6 +4659,7 @@ typedef $$GroupPeriodsTableCreateCompanionBuilder =
       required String startDate,
       required String endDate,
       Value<int?> budgetAmount,
+      Value<bool> isTransition,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -4504,6 +4671,7 @@ typedef $$GroupPeriodsTableUpdateCompanionBuilder =
       Value<String> startDate,
       Value<String> endDate,
       Value<int?> budgetAmount,
+      Value<bool> isTransition,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -4540,6 +4708,11 @@ class $$GroupPeriodsTableFilterComposer
 
   ColumnFilters<int> get budgetAmount => $composableBuilder(
     column: $table.budgetAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isTransition => $composableBuilder(
+    column: $table.isTransition,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4588,6 +4761,11 @@ class $$GroupPeriodsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isTransition => $composableBuilder(
+    column: $table.isTransition,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -4622,6 +4800,11 @@ class $$GroupPeriodsTableAnnotationComposer
 
   GeneratedColumn<int> get budgetAmount => $composableBuilder(
     column: $table.budgetAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isTransition => $composableBuilder(
+    column: $table.isTransition,
     builder: (column) => column,
   );
 
@@ -4668,6 +4851,7 @@ class $$GroupPeriodsTableTableManager
                 Value<String> startDate = const Value.absent(),
                 Value<String> endDate = const Value.absent(),
                 Value<int?> budgetAmount = const Value.absent(),
+                Value<bool> isTransition = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4677,6 +4861,7 @@ class $$GroupPeriodsTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 budgetAmount: budgetAmount,
+                isTransition: isTransition,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -4688,6 +4873,7 @@ class $$GroupPeriodsTableTableManager
                 required String startDate,
                 required String endDate,
                 Value<int?> budgetAmount = const Value.absent(),
+                Value<bool> isTransition = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -4697,6 +4883,7 @@ class $$GroupPeriodsTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 budgetAmount: budgetAmount,
+                isTransition: isTransition,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -5479,6 +5666,8 @@ typedef $$DebtLedgerEntriesTableCreateCompanionBuilder =
       required int amount,
       required String occurredOn,
       Value<String> note,
+      Value<String?> expenseId,
+      Value<int> orderKey,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -5490,6 +5679,8 @@ typedef $$DebtLedgerEntriesTableUpdateCompanionBuilder =
       Value<int> amount,
       Value<String> occurredOn,
       Value<String> note,
+      Value<String?> expenseId,
+      Value<int> orderKey,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -5530,6 +5721,16 @@ class $$DebtLedgerEntriesTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get expenseId => $composableBuilder(
+    column: $table.expenseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get orderKey => $composableBuilder(
+    column: $table.orderKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5578,6 +5779,16 @@ class $$DebtLedgerEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get expenseId => $composableBuilder(
+    column: $table.expenseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get orderKey => $composableBuilder(
+    column: $table.orderKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -5612,6 +5823,12 @@ class $$DebtLedgerEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get expenseId =>
+      $composableBuilder(column: $table.expenseId, builder: (column) => column);
+
+  GeneratedColumn<int> get orderKey =>
+      $composableBuilder(column: $table.orderKey, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -5663,6 +5880,8 @@ class $$DebtLedgerEntriesTableTableManager
                 Value<int> amount = const Value.absent(),
                 Value<String> occurredOn = const Value.absent(),
                 Value<String> note = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<int> orderKey = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DebtLedgerEntriesCompanion(
@@ -5672,6 +5891,8 @@ class $$DebtLedgerEntriesTableTableManager
                 amount: amount,
                 occurredOn: occurredOn,
                 note: note,
+                expenseId: expenseId,
+                orderKey: orderKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -5683,6 +5904,8 @@ class $$DebtLedgerEntriesTableTableManager
                 required int amount,
                 required String occurredOn,
                 Value<String> note = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<int> orderKey = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => DebtLedgerEntriesCompanion.insert(
@@ -5692,6 +5915,8 @@ class $$DebtLedgerEntriesTableTableManager
                 amount: amount,
                 occurredOn: occurredOn,
                 note: note,
+                expenseId: expenseId,
+                orderKey: orderKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

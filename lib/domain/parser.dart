@@ -80,6 +80,9 @@ List<LineOutcome> parseChatMessage(
 /// [tanggal] +<jumlah> [deskripsi]                  (pemasukan)
 /// [tanggal] pinjam <orang> <jumlah> [deskripsi]    (utang)
 /// [tanggal] bayar utang <orang> <jumlah> [deskripsi]
+/// [tanggal] utang <orang> <jumlah> <grup> [deskripsi]
+/// [tanggal] piutang <orang> <jumlah> <grup> [deskripsi]
+/// [tanggal] terima <orang> <jumlah> [deskripsi]
 /// ```
 LineOutcome parseChatLine(
   String rawLine, {
@@ -186,6 +189,38 @@ LineOutcome parseChatLine(
     );
   }
 
+  // Collect command: terima/collect <orang> <jumlah> [catatan]
+  if (firstWord == 'terima' || firstWord == 'collect') {
+    return _parseDebtLine(
+      raw: raw,
+      rest: rest.sublist(1),
+      type: EntryType.debtCollect,
+      occurredOn: occurredOn,
+    );
+  }
+
+  // Linked debt expense: utang/owe <orang> <jumlah> <grup> [catatan]
+  if (firstWord == 'utang' || firstWord == 'owe') {
+    return _parseLinkedExpenseLine(
+      raw: raw,
+      rest: rest.sublist(1),
+      direction: DebtKeys.iOwe,
+      groups: groups,
+      occurredOn: occurredOn,
+    );
+  }
+
+  // Linked debt expense: piutang/owed <orang> <jumlah> <grup> [catatan]
+  if (firstWord == 'piutang' || firstWord == 'owed') {
+    return _parseLinkedExpenseLine(
+      raw: raw,
+      rest: rest.sublist(1),
+      direction: DebtKeys.owedToMe,
+      groups: groups,
+      occurredOn: occurredOn,
+    );
+  }
+
   // Default: expense. Amount must be the first token(s) after the date.
   final amountAttempt = _parseAmountAt(rest, 0);
   if (!amountAttempt.isValid) {
@@ -280,6 +315,79 @@ LineOutcome _parseDebtLine({
       occurredOn: occurredOn,
       note: note,
       personName: personName,
+      source: 'chat',
+    ),
+    raw: raw,
+  );
+}
+
+LineOutcome _parseLinkedExpenseLine({
+  required String raw,
+  required List<String> rest,
+  required String direction,
+  required List<ParserGroup> groups,
+  required String occurredOn,
+}) {
+  if (rest.isEmpty) {
+    return FailedLine(
+      ParseFailure(raw: raw, code: ParseErrorCode.missingAmount),
+      raw: raw,
+    );
+  }
+
+  _AmountAttempt? valid;
+  var amountIndex = -1;
+  var sawInvalid = false;
+  for (var i = 0; i < rest.length; i++) {
+    final attempt = _parseAmountAt(rest, i);
+    if (attempt.isValid) {
+      valid = attempt;
+      amountIndex = i;
+      break;
+    }
+    if (attempt.status == _AmountStatus.invalid) sawInvalid = true;
+  }
+
+  if (valid == null || amountIndex < 0) {
+    return FailedLine(
+      ParseFailure(
+        raw: raw,
+        code: sawInvalid
+            ? ParseErrorCode.invalidAmount
+            : ParseErrorCode.missingAmount,
+      ),
+      raw: raw,
+    );
+  }
+
+  final personName = rest.sublist(0, amountIndex).join(' ').trim();
+  if (personName.isEmpty) {
+    return FailedLine(
+      ParseFailure(raw: raw, code: ParseErrorCode.missingPerson),
+      raw: raw,
+    );
+  }
+
+  final afterAmount = rest.sublist(amountIndex + valid.consumed);
+  final match = _matchGroupAtStart(afterAmount, groups);
+  String? groupId;
+  var noteTokens = afterAmount;
+  if (match != null) {
+    groupId = match.groupId;
+    noteTokens = afterAmount.sublist(match.consumed);
+  }
+  final note = noteTokens.join(' ').trim();
+
+  return ParsedLine(
+    EntryDraft(
+      id: _uuid.v4(),
+      type: EntryType.expense,
+      amount: valid.amount!,
+      occurredOn: occurredOn,
+      groupId: groupId,
+      note: note,
+      personName: personName,
+      debtDirection: direction,
       source: 'chat',
     ),
     raw: raw,

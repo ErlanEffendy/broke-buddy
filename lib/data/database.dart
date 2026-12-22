@@ -17,8 +17,9 @@ class ExpenseGroups extends Table {
   /// `monthly` or `fixed`.
   TextColumn get scheduleType => text()();
 
-  /// 1..28, only set for monthly groups.
-  IntColumn get monthlyStartDay => integer().nullable()();
+  /// Anchor cycle start date (`yyyy-MM-dd`) for `monthly` groups. Periods
+  /// repeat from this date with automatic end dates.
+  TextColumn get cycleStartDate => text().nullable()();
 
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   DateTimeColumn get archivedAt => dateTime().nullable()();
@@ -57,6 +58,10 @@ class GroupPeriods extends Table {
 
   /// Null means the period has no budget.
   IntColumn get budgetAmount => integer().nullable()();
+
+  /// True for a one-off bridge period created when a monthly group's cycle
+  /// changes while existing periods must stay untouched.
+  BoolColumn get isTransition => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -140,6 +145,14 @@ class DebtLedgerEntries extends Table {
   IntColumn get amount => integer()();
   TextColumn get occurredOn => text()();
   TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// Set on opening `borrow`/`lend` entries created by an expense marked as a
+  /// debt. Null for standalone debts and for settlement entries.
+  TextColumn get expenseId => text().nullable()();
+
+  /// Strictly increasing insertion order used to allocate settlements FIFO
+  /// even when timestamps land in the same second.
+  IntColumn get orderKey => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
 
   @override
@@ -187,7 +200,45 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            // Pre-release clean cut. v1 monthly groups used a 1-28 start-day
+            // field; no real monthly data exists, so reset the test database
+            // and let startup re-seed the starter groups with cycle anchors.
+            const tables = [
+              'chat_messages',
+              'debt_ledger_entries',
+              'debts',
+              'people',
+              'ledger_entries',
+              'group_periods',
+              'group_aliases',
+              'expense_groups',
+              'app_settings',
+            ];
+            for (final table in tables) {
+              await customStatement('DROP TABLE IF EXISTS $table');
+            }
+            await m.createAll();
+          } else if (from < 3) {
+            await m.addColumn(
+              debtLedgerEntries,
+              debtLedgerEntries.expenseId,
+            );
+            await m.addColumn(
+              debtLedgerEntries,
+              debtLedgerEntries.orderKey,
+            );
+          }
+        },
+      );
 
   // -------------------------------------------------------------------------
   // Watchers (all reactive for the UI)
@@ -239,6 +290,10 @@ class AppDatabase extends _$AppDatabase {
             (t) => OrderingTerm(expression: t.occurredOn, mode: OrderingMode.desc),
             (t) => OrderingTerm(
                   expression: t.createdAt,
+                  mode: OrderingMode.desc,
+                ),
+            (t) => OrderingTerm(
+                  expression: t.orderKey,
                   mode: OrderingMode.desc,
                 ),
           ]))

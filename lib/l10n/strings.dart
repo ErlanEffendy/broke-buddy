@@ -76,6 +76,12 @@ abstract class AppStrings {
   String get formatBorrowExample;
   String get formatRepayExample;
   String get formatExampleNote;
+  String get formatOweHint;
+  String get formatOwedHint;
+  String get formatCollectHint;
+  String get formatOweExample;
+  String get formatOwedExample;
+  String get formatCollectExample;
 
   // Parser / validation / service errors
   String parseError(String code);
@@ -92,12 +98,25 @@ abstract class AppStrings {
   String get debtKindLend;
   String get debtKindCollect;
 
+  // Expense debt status
+  String debtLinkIOwe(String person);
+  String debtLinkOwedToMe(String person);
+  String get debtStatusUnpaid;
+  String get debtStatusPartial;
+  String get debtStatusPaid;
+  String debtStatusPartialDetail(String amount);
+
   // Entry form
   String get formNewTitle;
   String get formEditTitle;
   String get formEditDraftTitle;
   String get formTypeLabel;
   String get formDebtKindLabel;
+  String get formDebtLinkLabel;
+  String get formDebtNone;
+  String get formDebtIOwe;
+  String get formDebtOwedToMe;
+  String get formDebtLockedHint;
   String get formAmountLabel;
   String get formAmountHint;
   String get formGroupLabel;
@@ -139,7 +158,7 @@ abstract class AppStrings {
   String groupPerDay(String amount);
   String groupRemaining(String amount);
   String groupOver(String amount);
-  String groupMonthlyInfo(int day);
+  String groupMonthlyInfo(String startDate);
   String get groupFixedInfo;
   String get groupArchivedInfo;
   String get groupAddPeriod;
@@ -154,6 +173,20 @@ abstract class AppStrings {
   String get groupRestoreDone;
   String get groupDetailNoBudgetCta;
   String get groupDetailEditPeriod;
+  String get groupDetailEditBudget;
+  String get groupDetailChangeCycle;
+  String get periodTransitionLabel;
+
+  // Cycle change sheet
+  String get cycleFormTitle;
+  String get cycleFormStartLabel;
+  String get cycleImmediateNote;
+  String get cycleFutureNote;
+  String get cyclePreviewTitle;
+  String get cyclePreviewPeriod;
+  String get cyclePreviewNext;
+  String get cyclePreviewTransition;
+  String get cycleSave;
 
   // Group form
   String get groupFormNewTitle;
@@ -167,20 +200,22 @@ abstract class AppStrings {
   String get groupAliasesHelper;
   String get groupScheduleLabel;
   String get groupScheduleMonthly;
-  String get groupScheduleFixed;
-  String get groupStartDayLabel;
-  String groupStartDayHelper(String range);
+  String get groupScheduleOnce;
+  String get groupCycleStartLabel;
+  String get groupCycleHelper;
   String get groupStartDateLabel;
   String get groupEndDateLabel;
   String get groupBudgetFieldLabel;
   String get groupBudgetHelper;
   String get groupScheduleLocked;
+  String get groupScheduleLockedFixed;
   String get groupCreate;
   String get groupUpdate;
 
   // Period form
   String get periodFormAddTitle;
   String get periodFormEditTitle;
+  String get periodBudgetFormTitle;
   String get periodStartLabel;
   String get periodEndLabel;
   String get periodBudgetLabel;
@@ -213,6 +248,12 @@ abstract class AppStrings {
   String get debtsSubtitle;
   String get debtsOwe;
   String get debtsReceivable;
+  String get debtsFilterAll;
+  String get debtsFilterActive;
+  String get debtsFilterDirection;
+  String get debtsFilterStatus;
+  String get debtsFilterEmpty;
+  String debtsOriginExpense(String groupName);
   String get debtsEmptyTitle;
   String get debtsEmptyBody;
   String get debtsAdd;
@@ -398,6 +439,18 @@ class IdStrings extends AppStrings {
   String get formatRepayExample => 'bayar utang cici 100rb';
   @override
   String get formatExampleNote => 'nasi padang';
+  @override
+  String get formatOweHint => 'Aku utang untuk pengeluaran ini';
+  @override
+  String get formatOwedHint => 'Orang lain utang ke aku untuk pengeluaran ini';
+  @override
+  String get formatCollectHint => 'Orang lain bayar utangnya';
+  @override
+  String get formatOweExample => 'utang cici 25rb makan nasi padang';
+  @override
+  String get formatOwedExample => 'piutang cici 25rb makan nasi padang';
+  @override
+  String get formatCollectExample => 'terima cici 100rb';
 
   // Parse errors
   @override
@@ -423,6 +476,7 @@ class IdStrings extends AppStrings {
         'periodMissing' =>
           'Grup ini tidak punya periode di tanggal tersebut. Pilih tanggal atau grup lain.',
         'personMissing' => 'Nama orang wajib diisi.',
+        'debtLinkInvalid' => 'Pilihan utang tidak valid.',
         'debtNotFound' => 'Belum ada utang tercatat untuk orang ini.',
         'overpay' => 'Melebihi sisa utang.',
         _ => 'Data belum lengkap.',
@@ -434,7 +488,8 @@ class IdStrings extends AppStrings {
         'aliasConflict' =>
           'Kata "${detail ?? ''}" sudah dipakai grup lain. Pilih alias lain.',
         'invalidSchedule' => 'Jadwal grup tidak dikenali.',
-        'invalidStartDay' => 'Tanggal mulai harus antara 1 dan 28.',
+        'invalidCycleStart' => 'Tanggal mulai siklus tidak valid.',
+        'notMonthlyGroup' => 'Hanya grup bulanan yang memiliki siklus.',
         'invalidRange' => 'Tanggal mulai harus sebelum atau sama dengan tanggal selesai.',
         'invalidBudget' => 'Budget harus lebih dari 0, atau kosongkan.',
         'groupNotFound' => 'Grup tidak ditemukan.',
@@ -448,6 +503,8 @@ class IdStrings extends AppStrings {
         'personRequired' => 'Nama orang wajib diisi.',
         'overpay' => 'Nominal melebihi sisa utang.',
         'wouldNegativeBalance' => 'Tidak bisa dihapus karena membuat sisa utang minus.',
+        'linkedDebtPaid' =>
+          'Pengeluaran ini terhubung ke utang yang sudah punya pembayaran. Hapus pembayaran utangnya dulu.',
         'entryNotFound' => 'Catatan tidak ditemukan.',
         'typeChangeUnsupported' => 'Jenis catatan tidak bisa diubah saat edit.',
         'invalidDraft' => 'Data belum lengkap. Periksa kembali.',
@@ -481,6 +538,20 @@ class IdStrings extends AppStrings {
         _ => typeExpense,
       };
 
+  // Expense debt status
+  @override
+  String debtLinkIOwe(String person) => 'Utang ke $person';
+  @override
+  String debtLinkOwedToMe(String person) => '$person utang ke aku';
+  @override
+  String get debtStatusUnpaid => 'Belum lunas';
+  @override
+  String get debtStatusPartial => 'Dibayar sebagian';
+  @override
+  String get debtStatusPaid => 'Lunas';
+  @override
+  String debtStatusPartialDetail(String amount) => 'Sisa $amount';
+
   // Form
   @override
   String get formNewTitle => 'Catat baru';
@@ -492,6 +563,17 @@ class IdStrings extends AppStrings {
   String get formTypeLabel => 'Jenis';
   @override
   String get formDebtKindLabel => 'Arah utang';
+  @override
+  String get formDebtLinkLabel => 'Tandai sebagai utang?';
+  @override
+  String get formDebtNone => 'Bukan utang';
+  @override
+  String get formDebtIOwe => 'Aku utang';
+  @override
+  String get formDebtOwedToMe => 'Orang lain utang';
+  @override
+  String get formDebtLockedHint =>
+      'Sudah ada pembayaran utang. Hapus pembayaran dulu untuk mengubah nominal, orang, atau tanggal.';
   @override
   String get formAmountLabel => 'Nominal';
   @override
@@ -576,7 +658,7 @@ class IdStrings extends AppStrings {
   @override
   String groupOver(String amount) => 'Lewat $amount';
   @override
-  String groupMonthlyInfo(int day) => 'Bulanan, mulai tanggal $day';
+  String groupMonthlyInfo(String startDate) => 'Bulanan, mulai $startDate';
   @override
   String get groupFixedInfo => 'Rentang tanggal';
   @override
@@ -605,6 +687,34 @@ class IdStrings extends AppStrings {
   String get groupDetailNoBudgetCta => 'Atur budget';
   @override
   String get groupDetailEditPeriod => 'Ubah periode';
+  @override
+  String get groupDetailEditBudget => 'Ubah budget';
+  @override
+  String get groupDetailChangeCycle => 'Ubah siklus';
+  @override
+  String get periodTransitionLabel => 'Peralihan';
+
+  // Cycle change sheet
+  @override
+  String get cycleFormTitle => 'Ubah siklus bulanan';
+  @override
+  String get cycleFormStartLabel => 'Mulai siklus baru';
+  @override
+  String get cycleImmediateNote =>
+      'Berlaku untuk periode ini dan seterusnya. Periode pertama belum punya catatan.';
+  @override
+  String get cycleFutureNote =>
+      'Periode yang sudah ada tidak berubah. Siklus baru berlaku setelah periode terakhir.';
+  @override
+  String get cyclePreviewTitle => 'Pratinjau siklus';
+  @override
+  String get cyclePreviewPeriod => 'Periode';
+  @override
+  String get cyclePreviewNext => 'Berikutnya';
+  @override
+  String get cyclePreviewTransition => 'Peralihan';
+  @override
+  String get cycleSave => 'Simpan siklus';
 
   // Group form
   @override
@@ -627,15 +737,15 @@ class IdStrings extends AppStrings {
   String get groupAliasesHelper =>
       'Pisahkan dengan koma. Nama grup otomatis bisa dipakai di Chat; alias menambah kata lain.';
   @override
-  String get groupScheduleLabel => 'Jadwal periode';
+  String get groupScheduleLabel => 'Periode';
   @override
-  String get groupScheduleMonthly => 'Bulanan';
+  String get groupScheduleMonthly => 'Ulangi setiap bulan';
   @override
-  String get groupScheduleFixed => 'Rentang tanggal';
+  String get groupScheduleOnce => 'Sekali saja';
   @override
-  String get groupStartDayLabel => 'Mulai tanggal';
+  String get groupCycleStartLabel => 'Mulai siklus';
   @override
-  String groupStartDayHelper(String range) => 'Periode saat ini: $range';
+  String get groupCycleHelper => 'Tanggal 29–31 menyesuaikan akhir bulan.';
   @override
   String get groupStartDateLabel => 'Tanggal mulai';
   @override
@@ -646,7 +756,10 @@ class IdStrings extends AppStrings {
   String get groupBudgetHelper => 'Kosongkan jika grup ini tidak memakai budget.';
   @override
   String get groupScheduleLocked =>
-      'Jadwal tidak bisa diubah setelah grup dibuat. Budget diatur per periode di detail grup.';
+      'Tanggal siklus diubah lewat tombol Ubah siklus di detail grup. Budget diatur per periode.';
+  @override
+  String get groupScheduleLockedFixed =>
+      'Tanggal grup sekali saja tidak bisa diubah setelah dibuat. Budget diatur per periode.';
   @override
   String get groupCreate => 'Buat grup';
   @override
@@ -658,6 +771,8 @@ class IdStrings extends AppStrings {
   @override
   String get periodFormEditTitle => 'Ubah periode';
   @override
+  String get periodBudgetFormTitle => 'Atur budget';
+  @override
   String get periodStartLabel => 'Tanggal mulai';
   @override
   String get periodEndLabel => 'Tanggal selesai';
@@ -667,7 +782,7 @@ class IdStrings extends AppStrings {
   String get periodBudgetHelper => 'Kosongkan jika periode ini tanpa budget.';
   @override
   String get periodDatesLockedMonthly =>
-      'Tanggal periode bulanan mengikuti jadwal grup dan tidak diubah manual.';
+      'Untuk mengubah tanggal, gunakan tombol Ubah siklus di halaman grup.';
   @override
   String get periodSave => 'Simpan periode';
   @override
@@ -720,6 +835,19 @@ class IdStrings extends AppStrings {
   String get debtsOwe => 'Aku utang';
   @override
   String get debtsReceivable => 'Orang utang ke aku';
+  @override
+  String get debtsFilterAll => 'Semua';
+  @override
+  String get debtsFilterActive => 'Aktif';
+  @override
+  String get debtsFilterDirection => 'Arah';
+  @override
+  String get debtsFilterStatus => 'Status';
+  @override
+  String get debtsFilterEmpty => 'Tidak ada utang untuk filter ini.';
+  @override
+  String debtsOriginExpense(String groupName) =>
+      'Dari pengeluaran $groupName';
   @override
   String get debtsEmptyTitle => 'Belum ada utang tercatat';
   @override
@@ -954,6 +1082,18 @@ class EnStrings extends AppStrings {
   String get formatRepayExample => 'repay cici 100rb';
   @override
   String get formatExampleNote => 'lunch';
+  @override
+  String get formatOweHint => 'I owe someone for this expense';
+  @override
+  String get formatOwedHint => 'Someone owes me for this expense';
+  @override
+  String get formatCollectHint => 'Someone repays me';
+  @override
+  String get formatOweExample => 'owe cici 25rb food lunch';
+  @override
+  String get formatOwedExample => 'owed cici 25rb food lunch';
+  @override
+  String get formatCollectExample => 'collect cici 100rb';
 
   @override
   String parseError(String code) => switch (code) {
@@ -978,6 +1118,7 @@ class EnStrings extends AppStrings {
         'periodMissing' =>
           "This group has no period on that date. Pick another date or group.",
         'personMissing' => 'Person name is required.',
+        'debtLinkInvalid' => 'Invalid debt option.',
         'debtNotFound' => 'No recorded debt for this person yet.',
         'overpay' => 'More than the remaining balance.',
         _ => 'Some data is missing.',
@@ -989,7 +1130,8 @@ class EnStrings extends AppStrings {
         'aliasConflict' =>
           '"${detail ?? ''}" is already used by another group. Pick another alias.',
         'invalidSchedule' => 'Unknown group schedule.',
-        'invalidStartDay' => 'Start day must be between 1 and 28.',
+        'invalidCycleStart' => 'Cycle start date is invalid.',
+        'notMonthlyGroup' => 'Only monthly groups have a cycle.',
         'invalidRange' => 'Start date must be on or before the end date.',
         'invalidBudget' => 'Budget must be greater than 0, or left empty.',
         'groupNotFound' => 'Group not found.',
@@ -1004,6 +1146,8 @@ class EnStrings extends AppStrings {
         'overpay' => 'Amount is more than the remaining balance.',
         'wouldNegativeBalance' =>
           'Cannot delete because the remaining balance would become negative.',
+        'linkedDebtPaid' =>
+          'This expense is linked to a debt that already has payments. Remove those payments first.',
         'entryNotFound' => 'Entry not found.',
         'typeChangeUnsupported' => 'Entry type cannot be changed while editing.',
         'invalidDraft' => 'Some data is missing. Please check again.',
@@ -1037,6 +1181,20 @@ class EnStrings extends AppStrings {
         _ => typeExpense,
       };
 
+  // Expense debt status
+  @override
+  String debtLinkIOwe(String person) => 'I owe $person';
+  @override
+  String debtLinkOwedToMe(String person) => '$person owes me';
+  @override
+  String get debtStatusUnpaid => 'Unpaid';
+  @override
+  String get debtStatusPartial => 'Partly paid';
+  @override
+  String get debtStatusPaid => 'Paid';
+  @override
+  String debtStatusPartialDetail(String amount) => '$amount left';
+
   // Form
   @override
   String get formNewTitle => 'New entry';
@@ -1048,6 +1206,17 @@ class EnStrings extends AppStrings {
   String get formTypeLabel => 'Type';
   @override
   String get formDebtKindLabel => 'Debt direction';
+  @override
+  String get formDebtLinkLabel => 'Mark as debt?';
+  @override
+  String get formDebtNone => 'Not a debt';
+  @override
+  String get formDebtIOwe => 'I owe';
+  @override
+  String get formDebtOwedToMe => 'Owed to me';
+  @override
+  String get formDebtLockedHint =>
+      'Debt payments already exist. Remove them first to change the amount, person, or date.';
   @override
   String get formAmountLabel => 'Amount';
   @override
@@ -1132,9 +1301,9 @@ class EnStrings extends AppStrings {
   @override
   String groupOver(String amount) => '$amount over';
   @override
-  String groupMonthlyInfo(int day) => 'Monthly, starts on day $day';
+  String groupMonthlyInfo(String startDate) => 'Monthly from $startDate';
   @override
-  String get groupFixedInfo => 'Date range';
+  String get groupFixedInfo => 'One-time range';
   @override
   String get groupArchivedInfo => 'Archived';
   @override
@@ -1161,6 +1330,34 @@ class EnStrings extends AppStrings {
   String get groupDetailNoBudgetCta => 'Set budget';
   @override
   String get groupDetailEditPeriod => 'Edit period';
+  @override
+  String get groupDetailEditBudget => 'Edit budget';
+  @override
+  String get groupDetailChangeCycle => 'Change cycle';
+  @override
+  String get periodTransitionLabel => 'Transition';
+
+  // Cycle change sheet
+  @override
+  String get cycleFormTitle => 'Change monthly cycle';
+  @override
+  String get cycleFormStartLabel => 'New cycle start';
+  @override
+  String get cycleImmediateNote =>
+      'Applies to this period and onward. The first period has no entries yet.';
+  @override
+  String get cycleFutureNote =>
+      'Existing periods stay unchanged. The new cycle starts after the last period.';
+  @override
+  String get cyclePreviewTitle => 'Cycle preview';
+  @override
+  String get cyclePreviewPeriod => 'Period';
+  @override
+  String get cyclePreviewNext => 'Next';
+  @override
+  String get cyclePreviewTransition => 'Transition';
+  @override
+  String get cycleSave => 'Save cycle';
 
   // Group form
   @override
@@ -1183,15 +1380,15 @@ class EnStrings extends AppStrings {
   String get groupAliasesHelper =>
       'Separate with commas. The group name works in Chat automatically; aliases add other words.';
   @override
-  String get groupScheduleLabel => 'Period schedule';
+  String get groupScheduleLabel => 'Period';
   @override
-  String get groupScheduleMonthly => 'Monthly';
+  String get groupScheduleMonthly => 'Repeat monthly';
   @override
-  String get groupScheduleFixed => 'Date range';
+  String get groupScheduleOnce => 'One-time only';
   @override
-  String get groupStartDayLabel => 'Starts on day';
+  String get groupCycleStartLabel => 'Cycle start';
   @override
-  String groupStartDayHelper(String range) => 'Current period: $range';
+  String get groupCycleHelper => 'Dates 29–31 follow the end of the month.';
   @override
   String get groupStartDateLabel => 'Start date';
   @override
@@ -1202,7 +1399,10 @@ class EnStrings extends AppStrings {
   String get groupBudgetHelper => 'Leave empty if this group has no budget.';
   @override
   String get groupScheduleLocked =>
-      'The schedule is locked after creation. Budget is managed per period in group details.';
+      'Change the cycle with Change cycle in group details. Budget is set per period.';
+  @override
+  String get groupScheduleLockedFixed =>
+      'One-time group dates cannot be changed after creation. Budget is set per period.';
   @override
   String get groupCreate => 'Create group';
   @override
@@ -1214,6 +1414,8 @@ class EnStrings extends AppStrings {
   @override
   String get periodFormEditTitle => 'Edit period';
   @override
+  String get periodBudgetFormTitle => 'Set budget';
+  @override
   String get periodStartLabel => 'Start date';
   @override
   String get periodEndLabel => 'End date';
@@ -1223,7 +1425,7 @@ class EnStrings extends AppStrings {
   String get periodBudgetHelper => 'Leave empty if this period has no budget.';
   @override
   String get periodDatesLockedMonthly =>
-      'Monthly period dates follow the group schedule and are not edited manually.';
+      'To change dates, use Change cycle on the group page.';
   @override
   String get periodSave => 'Save period';
   @override
@@ -1276,6 +1478,18 @@ class EnStrings extends AppStrings {
   String get debtsOwe => 'I owe';
   @override
   String get debtsReceivable => 'Owed to me';
+  @override
+  String get debtsFilterAll => 'All';
+  @override
+  String get debtsFilterActive => 'Active';
+  @override
+  String get debtsFilterDirection => 'Direction';
+  @override
+  String get debtsFilterStatus => 'Status';
+  @override
+  String get debtsFilterEmpty => 'No debts match this filter.';
+  @override
+  String debtsOriginExpense(String groupName) => 'From $groupName expense';
   @override
   String get debtsEmptyTitle => 'No debts recorded';
   @override

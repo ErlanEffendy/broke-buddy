@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:broke_buddy/core/date_keys.dart';
 import 'package:broke_buddy/data/database.dart';
 import 'package:broke_buddy/data/ledger_service.dart';
 import 'package:broke_buddy/domain/models.dart';
@@ -36,6 +39,7 @@ void main() {
     String note = '',
     String occurredOn = '2026-12-21',
     String? personName,
+    String? debtDirection,
   }) {
     return EntryDraft(
       id: 'draft-${type.key}-$amount-${DateTime.now().microsecondsSinceEpoch}',
@@ -45,22 +49,68 @@ void main() {
       groupId: groupId,
       note: note,
       personName: personName,
+      debtDirection: debtDirection,
       source: 'form',
     );
   }
 
-  test('monthly period math handles calendar and custom start day', () {
-    final calendar = monthlyPeriodRange(DateTime(2026, 12, 21), 1);
+  test('monthly cycle math handles calendar and custom anchors', () {
+    final calendar =
+        monthlyCycleRange(DateTime(2026, 12, 21), DateTime(2026, 12, 1))!;
     expect(calendar.startKey, '2026-12-01');
     expect(calendar.endKey, '2026-12-31');
 
-    final payday = monthlyPeriodRange(DateTime(2026, 12, 21), 25);
+    final paydayAnchor = DateTime(2026, 11, 25);
+    final payday = monthlyCycleRange(DateTime(2026, 12, 21), paydayAnchor)!;
     expect(payday.startKey, '2026-11-25');
     expect(payday.endKey, '2026-12-24');
 
-    final next = monthlyPeriodRange(DateTime(2027, 1, 25), 25);
+    final next = monthlyCycleRange(DateTime(2027, 1, 25), paydayAnchor)!;
     expect(next.startKey, '2027-01-25');
     expect(next.endKey, '2027-02-24');
+
+    expect(monthlyCycleRange(DateTime(2026, 11, 24), paydayAnchor), isNull);
+    expect(
+      dateKey(
+        nextCycleOccurrenceOnOrAfter(
+          DateTime(2026, 12, 25),
+          DateTime(2027, 1, 1),
+        ),
+      ),
+      '2027-01-25',
+    );
+    expect(
+      dateKey(
+        nextCycleOccurrenceOnOrAfter(
+          DateTime(2027, 1, 1),
+          DateTime(2027, 1, 1),
+        ),
+      ),
+      '2027-01-01',
+    );
+  });
+
+  test('month-end anchors clamp to short months then restore anchor day', () {
+    final anchor = DateTime(2026, 1, 31);
+    final jan = cycleRangeAtIndex(anchor, 0);
+    expect(jan.startKey, '2026-01-31');
+    expect(jan.endKey, '2026-02-27');
+
+    final feb = cycleRangeAtIndex(anchor, 1);
+    expect(feb.startKey, '2026-02-28');
+    expect(feb.endKey, '2026-03-30');
+
+    final mar = cycleRangeAtIndex(anchor, 2);
+    expect(mar.startKey, '2026-03-31');
+    expect(mar.endKey, '2026-04-29');
+
+    final apr = cycleRangeAtIndex(anchor, 3);
+    expect(apr.startKey, '2026-04-30');
+    expect(apr.endKey, '2026-05-30');
+
+    final leapFeb = cycleRangeAtIndex(DateTime(2028, 1, 31), 1);
+    expect(leapFeb.startKey, '2028-02-29');
+    expect(leapFeb.endKey, '2028-03-30');
   });
 
   test('seeds starter groups, periods and no budgets', () async {
@@ -255,7 +305,7 @@ void main() {
         emoji: '🍽️',
         colorValue: 0xFF000000,
         scheduleType: scheduleMonthly,
-        monthlyStartDay: 1,
+        cycleStartDate: '2026-12-01',
         aliases: const ['makan'],
       ),
       throwsA(
@@ -265,16 +315,17 @@ void main() {
     );
   });
 
-  test('monthly group with custom start day 25', () async {
+  test('monthly group with cycle anchor on the 25th', () async {
     final group = await service.createGroup(
       name: 'Gajian',
       emoji: '💰',
       colorValue: 0xFF123456,
       scheduleType: scheduleMonthly,
-      monthlyStartDay: 25,
+      cycleStartDate: '2026-11-25',
       budgetAmount: 500000,
       aliases: const ['gajian'],
     );
+    expect(group.cycleStartDate, '2026-11-25');
     final first = (await db.select(db.groupPeriods).get())
         .firstWhere((p) => p.groupId == group.id);
     expect(first.startDate, '2026-11-25');
@@ -286,6 +337,176 @@ void main() {
     expect(next.startDate, '2026-12-25');
     expect(next.endDate, '2027-01-24');
     expect(next.budgetAmount, 500000);
+  });
+
+  test('monthly group with a future cycle anchor starts later', () async {
+    final group = await service.createGroup(
+      name: 'Liburan',
+      emoji: '',
+      colorValue: 0xFF123456,
+      scheduleType: scheduleMonthly,
+      cycleStartDate: '2027-01-31',
+      budgetAmount: 300000,
+    );
+    final periods = (await db.select(db.groupPeriods).get())
+        .where((p) => p.groupId == group.id)
+        .toList();
+    expect(periods.length, 1);
+    expect(periods.single.startDate, '2027-01-31');
+    expect(periods.single.endDate, '2027-02-27');
+    expect(periods.single.budgetAmount, 300000);
+
+    final before = await service.validateDraft(
+      draft(groupId: group.id, occurredOn: '2026-12-21'),
+    );
+    expect(
+      before.issues.map((i) => i.code),
+      contains(DraftIssueCode.periodMissing),
+    );
+
+    final inside = await service.validateDraft(
+      draft(groupId: group.id, occurredOn: '2027-02-10'),
+    );
+    expect(inside.isValid, isTrue);
+    expect(inside.periodStart, '2027-01-31');
+    expect(inside.periodEnd, '2027-02-27');
+  });
+
+  test('cycle change re-dates an empty first period immediately', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final dec = await service.ensurePeriodForDate(food, DateTime(2026, 12, 21));
+    await service.updatePeriod(dec.id, budgetAmount: 1200000);
+
+    final preview =
+        await service.previewMonthlyCycleChange(food.id, '2026-12-25');
+    expect(preview.immediate, isTrue);
+    expect(preview.latestExisting, isNull);
+    expect(preview.transition, isNull);
+    expect(preview.copiedBudget, 1200000);
+    expect(preview.newPeriods.first.startKey, '2026-12-25');
+    expect(preview.newPeriods.first.endKey, '2027-01-24');
+
+    await service.updateMonthlyCycle(food.id, '2026-12-25');
+    final updated = (await service.getGroup(food.id))!;
+    expect(updated.cycleStartDate, '2026-12-25');
+    final periods = (await db.select(db.groupPeriods).get())
+        .where((p) => p.groupId == food.id)
+        .toList();
+    expect(periods.length, 1);
+    expect(periods.single.id, isNot(dec.id));
+    expect(periods.single.startDate, '2026-12-25');
+    expect(periods.single.endDate, '2027-01-24');
+    expect(periods.single.budgetAmount, 1200000);
+    expect(periods.single.isTransition, isFalse);
+  });
+
+  test('cycle change after entries keeps history and inserts transition',
+      () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final dec = await service.ensurePeriodForDate(food, DateTime(2026, 12, 21));
+    await service.updatePeriod(dec.id, budgetAmount: 1500000);
+    await service.saveDrafts([
+      draft(groupId: food.id, amount: 40000, occurredOn: '2026-12-21'),
+    ]);
+
+    final preview =
+        await service.previewMonthlyCycleChange(food.id, '2026-12-25');
+    expect(preview.immediate, isFalse);
+    expect(preview.latestExisting!.startKey, '2026-12-01');
+    expect(preview.latestExisting!.endKey, '2026-12-31');
+    expect(preview.transition!.startKey, '2027-01-01');
+    expect(preview.transition!.endKey, '2027-01-24');
+    expect(preview.newPeriods.first.startKey, '2027-01-25');
+    expect(preview.newPeriods.first.endKey, '2027-02-24');
+    expect(preview.copiedBudget, 1500000);
+
+    await service.updateMonthlyCycle(food.id, '2026-12-25');
+    final updated = (await service.getGroup(food.id))!;
+    expect(updated.cycleStartDate, '2026-12-25');
+
+    final periods = (await db.select(db.groupPeriods).get())
+        .where((p) => p.groupId == food.id)
+        .toList()
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    expect(periods.length, 3);
+    expect(periods[0].id, dec.id);
+    expect(periods[0].startDate, '2026-12-01');
+    expect(periods[0].endDate, '2026-12-31');
+    expect(periods[0].budgetAmount, 1500000);
+
+    expect(periods[1].startDate, '2027-01-01');
+    expect(periods[1].endDate, '2027-01-24');
+    expect(periods[1].isTransition, isTrue);
+    expect(periods[1].budgetAmount, 1500000);
+
+    expect(periods[2].startDate, '2027-01-25');
+    expect(periods[2].endDate, '2027-02-24');
+    expect(periods[2].isTransition, isFalse);
+    expect(periods[2].budgetAmount, 1500000);
+
+    // Existing entry still belongs to the untouched December period.
+    final entry = (await db.select(db.ledgerEntries).get()).single;
+    expect(entry.periodId, dec.id);
+    expect(entry.occurredOn, '2026-12-21');
+
+    // A date inside the bridge resolves to the transition period.
+    final bridgeDay =
+        await service.ensurePeriodForDate(updated, DateTime(2027, 1, 10));
+    expect(bridgeDay.id, periods[1].id);
+    final receipt = await service.saveDrafts([
+      draft(groupId: food.id, amount: 25000, occurredOn: '2027-01-10'),
+    ]);
+    expect(receipt.single.periodStart, '2027-01-01');
+    expect(receipt.single.periodEnd, '2027-01-24');
+
+    // The next regular cycle uses the new anchor and copies the budget.
+    final feb = await service.ensurePeriodForDate(updated, DateTime(2027, 2, 25));
+    expect(feb.startDate, '2027-02-25');
+    expect(feb.endDate, '2027-03-24');
+    expect(feb.budgetAmount, 1500000);
+    expect(feb.isTransition, isFalse);
+  });
+
+  test('cycle change aligned to the next day skips the transition', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final dec = await service.ensurePeriodForDate(food, DateTime(2026, 12, 21));
+    await service.saveDrafts([
+      draft(groupId: food.id, amount: 20000, occurredOn: '2026-12-21'),
+    ]);
+
+    final preview =
+        await service.previewMonthlyCycleChange(food.id, '2027-01-01');
+    expect(preview.immediate, isFalse);
+    expect(preview.transition, isNull);
+    expect(preview.newPeriods.first.startKey, '2027-01-01');
+    expect(preview.newPeriods.first.endKey, '2027-01-31');
+
+    await service.updateMonthlyCycle(food.id, '2027-01-01');
+    final periods = (await db.select(db.groupPeriods).get())
+        .where((p) => p.groupId == food.id)
+        .toList()
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    expect(periods.length, 2);
+    expect(periods.first.id, dec.id);
+    expect(periods.last.startDate, '2027-01-01');
+    expect(periods.last.endDate, '2027-01-31');
+    expect(periods.any((p) => p.isTransition), isFalse);
+  });
+
+  test('saving the same cycle anchor is a no-op', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final dec = await service.ensurePeriodForDate(food, DateTime(2026, 12, 21));
+    await service.saveDrafts([
+      draft(groupId: food.id, occurredOn: '2026-12-21'),
+    ]);
+
+    await service.updateMonthlyCycle(food.id, '2026-12-01');
+    final periods = (await db.select(db.groupPeriods).get())
+        .where((p) => p.groupId == food.id)
+        .toList();
+    expect(periods.length, 1);
+    expect(periods.single.id, dec.id);
+    expect(periods.single.endDate, '2026-12-31');
   });
 
   test('lending and collecting uses the same balance math', () async {
@@ -339,19 +560,362 @@ void main() {
     await service.saveDrafts([
       draft(groupId: food.id, amount: 30000, note: 'bakso'),
     ]);
+    await service.updateMonthlyCycle(food.id, '2026-12-25');
     await service.saveDrafts([
       draft(type: EntryType.debtBorrow, amount: 100000, personName: 'Anton'),
+      draft(
+        groupId: food.id,
+        amount: 45000,
+        note: 'nasi buat budi',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
     ]);
     final json = await service.exportBackupJson();
     expect(json, contains('broke_buddy'));
+    expect(json, contains('"version": 3'));
 
     final otherDb = AppDatabase(NativeDatabase.memory());
     addTearDown(otherDb.close);
     final other = LedgerService(otherDb, clock: () => clock);
     await other.restoreBackupJson(json);
-    expect((await other.allGroups()).length, 5);
-    expect((await otherDb.select(otherDb.ledgerEntries).get()).length, 1);
-    expect((await otherDb.select(otherDb.debtLedgerEntries).get()).length, 1);
+    final restoredGroups = await other.allGroups();
+    expect(restoredGroups.length, 5);
+    final restoredFood = groupByName(restoredGroups, 'Makan');
+    expect(restoredFood.cycleStartDate, '2026-12-25');
+    final restoredPeriods = await otherDb.select(otherDb.groupPeriods).get();
+    final foodPeriods = restoredPeriods
+        .where((p) => p.groupId == restoredFood.id)
+        .toList()
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    expect(foodPeriods.length, 3);
+    expect(foodPeriods[1].isTransition, isTrue);
+    expect(foodPeriods[1].startDate, '2027-01-01');
+    expect(foodPeriods[1].endDate, '2027-01-24');
+    expect(foodPeriods[2].startDate, '2027-01-25');
+    final restoredLedger = await otherDb.select(otherDb.ledgerEntries).get();
+    expect(restoredLedger.length, 2);
+    final restoredDebtEntries =
+        await otherDb.select(otherDb.debtLedgerEntries).get();
+    expect(restoredDebtEntries.length, 2);
+    final linked = restoredDebtEntries
+        .firstWhere((e) => e.expenseId != null);
+    expect(linked.expenseId, isNotNull);
+    expect(
+      restoredLedger.any((e) => e.id == linked.expenseId),
+      isTrue,
+    );
     expect(await otherDb.getSetting('seeded'), 'true');
+  });
+
+  test('v2 backups without linked-debt expenseId still restore', () async {
+    final json = await service.exportBackupJson();
+    final decoded = jsonDecode(json) as Map<String, dynamic>;
+    decoded['version'] = 2;
+    for (final item in decoded['debtEntries'] as List) {
+      (item as Map<String, dynamic>).remove('expenseId');
+    }
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = LedgerService(otherDb, clock: () => clock);
+    await other.restoreBackupJson(jsonEncode(decoded));
+    expect((await other.allGroups()).length, 5);
+    expect(await otherDb.getSetting('seeded'), 'true');
+  });
+
+  test('debt-linked expense saves opening entry and stays an expense',
+      () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final receipts = await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 50000,
+        note: 'lunch',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ]);
+    final receipt = receipts.single;
+    expect(receipt.type, EntryType.expense);
+    expect(receipt.personName, 'Budi');
+    expect(receipt.debtDirection, DebtKeys.owedToMe);
+    expect(receipt.entryId, isNotNull);
+
+    final ledger = await db.select(db.ledgerEntries).get();
+    expect(ledger.length, 1);
+    expect(ledger.single.amount, 50000);
+    final debtEntries = await db.select(db.debtLedgerEntries).get();
+    expect(debtEntries.length, 1);
+    expect(debtEntries.single.kind, DebtKeys.lend);
+    expect(debtEntries.single.expenseId, receipt.entryId);
+    expect(debtEntries.single.amount, 50000);
+
+    final statuses = buildExpenseDebtStatuses(
+      debtEntries: debtEntries,
+      debts: await db.select(db.debts).get(),
+      people: await db.select(db.people).get(),
+    );
+    final status = statuses[receipt.entryId]!;
+    expect(status.personName, 'Budi');
+    expect(status.direction, DebtKeys.owedToMe);
+    expect(status.state, ExpenseDebtState.unpaid);
+    expect(status.total, 50000);
+    expect(status.remaining, 50000);
+    // Expense totals still count it once.
+    expect(await service.getPeriod(ledger.single.periodId!), isNotNull);
+  });
+
+  test('FIFO settlement updates linked expense statuses (partial then paid)',
+      () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final firstReceipt = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 50000,
+        note: 'first',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ])).single;
+    final secondReceipt = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 30000,
+        note: 'second',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ])).single;
+
+    Future<Map<String, ExpenseDebtStatus>> statuses() async {
+      return buildExpenseDebtStatuses(
+        debtEntries: await db.select(db.debtLedgerEntries).get(),
+        debts: await db.select(db.debts).get(),
+        people: await db.select(db.people).get(),
+      );
+    }
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtCollect, amount: 40000, personName: 'Budi'),
+    ]);
+    var current = await statuses();
+    expect(current[firstReceipt.entryId]!.state, ExpenseDebtState.partial);
+    expect(current[firstReceipt.entryId]!.paid, 40000);
+    expect(current[firstReceipt.entryId]!.remaining, 10000);
+    expect(current[secondReceipt.entryId]!.state, ExpenseDebtState.unpaid);
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtCollect, amount: 20000, personName: 'Budi'),
+    ]);
+    current = await statuses();
+    expect(current[firstReceipt.entryId]!.state, ExpenseDebtState.paid);
+    expect(current[secondReceipt.entryId]!.state, ExpenseDebtState.partial);
+    expect(current[secondReceipt.entryId]!.paid, 10000);
+    expect(current[secondReceipt.entryId]!.remaining, 20000);
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtCollect, amount: 20000, personName: 'Budi'),
+    ]);
+    current = await statuses();
+    expect(current[secondReceipt.entryId]!.state, ExpenseDebtState.paid);
+  });
+
+  test('i_owe linked expense is settled by repay', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final receipt = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 80000,
+        note: 'ditalangin cici',
+        personName: 'Cici',
+        debtDirection: DebtKeys.iOwe,
+      ),
+    ])).single;
+    final opening =
+        (await db.select(db.debtLedgerEntries).get()).single;
+    expect(opening.kind, DebtKeys.borrow);
+    expect(opening.expenseId, receipt.entryId);
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtRepay, amount: 30000, personName: 'Cici'),
+    ]);
+    var statuses = buildExpenseDebtStatuses(
+      debtEntries: await db.select(db.debtLedgerEntries).get(),
+      debts: await db.select(db.debts).get(),
+      people: await db.select(db.people).get(),
+    );
+    expect(
+      statuses[receipt.entryId]!.state,
+      ExpenseDebtState.partial,
+    );
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtRepay, amount: 50000, personName: 'Cici'),
+    ]);
+    statuses = buildExpenseDebtStatuses(
+      debtEntries: await db.select(db.debtLedgerEntries).get(),
+      debts: await db.select(db.debts).get(),
+      people: await db.select(db.people).get(),
+    );
+    expect(statuses[receipt.entryId]!.state, ExpenseDebtState.paid);
+  });
+
+  test('linked expense validates person and direction', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final missingPerson = await service.validateDraft(
+      draft(
+        groupId: food.id,
+        debtDirection: DebtKeys.owedToMe,
+        personName: ' ',
+      ),
+    );
+    expect(
+      missingPerson.issues.map((i) => i.code),
+      contains(DraftIssueCode.personMissing),
+    );
+    final badDirection = await service.validateDraft(
+      draft(
+        groupId: food.id,
+        debtDirection: 'something_else',
+        personName: 'Budi',
+      ),
+    );
+    expect(
+      badDirection.issues.map((i) => i.code),
+      contains(DraftIssueCode.debtLinkInvalid),
+    );
+  });
+
+  test('editing linked expense syncs debt until a payment exists', () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final receipt = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 50000,
+        note: 'lunch',
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ])).single;
+    final entryId = receipt.entryId!;
+    final originalOpening =
+        (await db.select(db.debtLedgerEntries).get()).single;
+
+    // Unpaid: amount + person change syncs/moves the opening debt entry.
+    await service.updateLedgerEntry(
+      entryId,
+      EntryDraft(
+        id: entryId,
+        type: EntryType.expense,
+        amount: 60000,
+        occurredOn: '2026-12-21',
+        groupId: food.id,
+        note: 'lunch + kopi',
+        personName: 'Cici',
+        debtDirection: DebtKeys.owedToMe,
+        source: 'form',
+      ),
+    );
+    var entries = await db.select(db.debtLedgerEntries).get();
+    expect(entries.length, 1);
+    expect(entries.single.id, isNot(originalOpening.id));
+    expect(entries.single.amount, 60000);
+    expect(entries.single.expenseId, entryId);
+    final debt = (await db.select(db.debts).get()).single;
+    final person = (await db.select(db.people).get())
+        .firstWhere((p) => p.id == debt.personId);
+    expect(person.name, 'Cici');
+
+    await service.saveDrafts([
+      draft(type: EntryType.debtCollect, amount: 20000, personName: 'Cici'),
+    ]);
+    final paidOpening = (await db.select(db.debtLedgerEntries).get())
+        .firstWhere((e) => e.expenseId == entryId);
+
+    // Paid/partial: locked fields throw; note-only edits still work.
+    await expectLater(
+      service.updateLedgerEntry(
+        entryId,
+        EntryDraft(
+          id: entryId,
+          type: EntryType.expense,
+          amount: 70000,
+          occurredOn: '2026-12-21',
+          groupId: food.id,
+          note: 'changed',
+          personName: 'Cici',
+          debtDirection: DebtKeys.owedToMe,
+          source: 'form',
+        ),
+      ),
+      throwsA(
+        isA<LedgerException>().having((e) => e.code, 'code', 'linkedDebtPaid'),
+      ),
+    );
+    await expectLater(
+      service.deleteLedgerEntry(entryId),
+      throwsA(
+        isA<LedgerException>().having((e) => e.code, 'code', 'linkedDebtPaid'),
+      ),
+    );
+    await expectLater(
+      service.deleteDebtEntry(paidOpening.id),
+      throwsA(
+        isA<LedgerException>().having((e) => e.code, 'code', 'linkedDebtPaid'),
+      ),
+    );
+
+    await service.updateLedgerEntry(
+      entryId,
+      EntryDraft(
+        id: entryId,
+        type: EntryType.expense,
+        amount: 60000,
+        occurredOn: '2026-12-21',
+        groupId: food.id,
+        note: 'lunch + kopi enak',
+        personName: 'Cici',
+        debtDirection: DebtKeys.owedToMe,
+        source: 'form',
+      ),
+    );
+    final linkedNote = (await db.select(db.debtLedgerEntries).get())
+        .firstWhere((e) => e.id == paidOpening.id);
+    expect(linkedNote.note, 'lunch + kopi enak');
+  });
+
+  test('unpaid linked expense and debt entry can be deleted independently',
+      () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final a = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 25000,
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ])).single;
+    await service.deleteLedgerEntry(a.entryId!);
+    expect(await db.select(db.debtLedgerEntries).get(), isEmpty);
+    final entry = (await db.select(db.ledgerEntries).get()).single;
+    expect(entry.deletedAt, isNotNull);
+
+    final b = (await service.saveDrafts([
+      draft(
+        groupId: food.id,
+        amount: 30000,
+        personName: 'Budi',
+        debtDirection: DebtKeys.owedToMe,
+      ),
+    ])).single;
+    final opening = (await db.select(db.debtLedgerEntries).get()).single;
+    await service.deleteDebtEntry(opening.id);
+    expect(await db.select(db.debtLedgerEntries).get(), isEmpty);
+    final statuses = buildExpenseDebtStatuses(
+      debtEntries: await db.select(db.debtLedgerEntries).get(),
+      debts: await db.select(db.debts).get(),
+      people: await db.select(db.people).get(),
+    );
+    expect(statuses[b.entryId], isNull);
   });
 }

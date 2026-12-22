@@ -10,6 +10,7 @@ import '../domain/models.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'expense_debt.dart';
 import 'hum.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -94,6 +95,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   late final TextEditingController _personController;
+  String? _debtDirection;
   List<DraftIssue> _issues = const [];
   bool _busy = false;
 
@@ -107,6 +109,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
         widget.initialOccurredOn ??
         service.todayKey;
     _groupId = draft?.groupId ?? widget.initialGroupId;
+    _debtDirection = draft != null && draft.hasDebtLink
+        ? draft.debtDirection
+        : null;
     _amountController = TextEditingController(
       text: draft != null && draft.amount > 0 ? draft.amount.toString() : '',
     );
@@ -164,6 +169,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
 
   EntryDraft _buildDraft(int amount) {
     final draft = widget.initialDraft;
+    final linkedDebt = _type.isExpense ? _debtDirection : null;
     return EntryDraft(
       id: draft?.id ?? const Uuid().v4(),
       type: _type,
@@ -171,7 +177,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
       occurredOn: _occurredOn,
       groupId: _type.isExpense ? _groupId : null,
       note: _noteController.text.trim(),
-      personName: _type.isDebt ? _personController.text.trim() : null,
+      personName: _type.isDebt || linkedDebt != null
+          ? _personController.text.trim()
+          : null,
+      debtDirection: linkedDebt,
       source: draft?.source ?? 'form',
     );
   }
@@ -222,6 +231,11 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final periods = ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
     final people = ref.watch(peopleProvider).valueOrNull ?? const <Person>[];
+    final debtStatuses = watchExpenseDebtStatuses(ref);
+    final existingStatus = widget.initialDraft == null
+        ? null
+        : debtStatuses[widget.initialDraft!.id];
+    final debtLocked = existingStatus != null && existingStatus.paid > 0;
 
     final selectedGroup = _findGroup(groups, _groupId);
     final amountPreview = parseAmountInput(_amountController.text);
@@ -237,13 +251,20 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
           locale,
         ));
       } else if (selectedGroup.scheduleType == 'monthly') {
-        final range = monthlyPeriodRange(
-          parseDateKey(_occurredOn),
-          selectedGroup.monthlyStartDay ?? 1,
-        );
-        periodLine = s.periodHint(
-          formatPeriodLabel(range.startKey, range.endKey, locale),
-        );
+        final anchorKey = selectedGroup.cycleStartDate;
+        final range = anchorKey != null && isDateKeyValid(anchorKey)
+            ? monthlyCycleRange(
+                parseDateKey(_occurredOn),
+                parseDateKey(anchorKey),
+              )
+            : null;
+        if (range != null) {
+          periodLine = s.periodHint(
+            formatPeriodLabel(range.startKey, range.endKey, locale),
+          );
+        } else {
+          periodMissing = true;
+        }
       } else {
         periodMissing = true;
       }
@@ -285,6 +306,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       onChanged: (type) {
                         setState(() {
                           _type = type;
+                          if (!type.isExpense) _debtDirection = null;
                           _issues = const [];
                         });
                       },
@@ -321,6 +343,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                 TextField(
                   key: const Key('entry_amount'),
                   controller: _amountController,
+                  enabled: !debtLocked,
                   autofocus: widget.initialDraft == null,
                   keyboardType: TextInputType.numberWithOptions(decimal: false),
                   inputFormatters: [
@@ -421,63 +444,72 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         ],
                       ),
                     ),
-                ],
-                if (_type.isDebt) ...[
                   const SizedBox(height: 18),
-                  _FieldLabel(s.formPersonLabel),
+                  _FieldLabel(s.formDebtLinkLabel),
                   const SizedBox(height: 8),
-                  TextField(
-                    key: const Key('entry_person'),
-                    controller: _personController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      hintText: s.formPersonHint,
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
-                    ),
-                    onChanged: (_) => _clearIssues(),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      HumSelectPill(
+                        label: s.formDebtNone,
+                        selected: _debtDirection == null,
+                        onTap: debtLocked
+                            ? null
+                            : () => setState(() {
+                                  _debtDirection = null;
+                                  _issues = const [];
+                                }),
+                      ),
+                      HumSelectPill(
+                        label: s.formDebtIOwe,
+                        selected: _debtDirection == DebtKeys.iOwe,
+                        onTap: debtLocked
+                            ? null
+                            : () => setState(() {
+                                  _debtDirection = DebtKeys.iOwe;
+                                  _issues = const [];
+                                }),
+                      ),
+                      HumSelectPill(
+                        label: s.formDebtOwedToMe,
+                        selected: _debtDirection == DebtKeys.owedToMe,
+                        onTap: debtLocked
+                            ? null
+                            : () => setState(() {
+                                  _debtDirection = DebtKeys.owedToMe;
+                                  _issues = const [];
+                                }),
+                      ),
+                    ],
                   ),
-                  if (people.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(s.formKnownPeople, style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final person in people)
-                          HumPressable(
-                            onTap: () {
-                              _personController.text = person.name;
-                              _clearIssues();
-                            },
-                            fill: AppColors.paper2,
-                            edgeColor: AppColors.edge,
-                            borderRadius: BorderRadius.circular(10),
-                            edgeHeight: 2,
-                            grain: 0.4,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 7,
-                            ),
-                            child: Text(
-                              person.name,
-                              style: const TextStyle(
-                                fontFamily: 'Chillax',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ),
-                      ],
+                  if (_debtDirection != null)
+                    ..._personFields(
+                      people: people,
+                      enabled: !debtLocked,
+                      theme: theme,
                     ),
+                  if (existingStatus != null && _debtDirection != null) ...[
+                    const SizedBox(height: 12),
+                    ExpenseDebtPills(status: existingStatus),
+                    if (debtLocked) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        s.formDebtLockedHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.amberInk,
+                        ),
+                      ),
+                    ],
                   ],
                 ],
+                if (_type.isDebt)
+                  ..._personFields(people: people, enabled: true, theme: theme),
                 const SizedBox(height: 18),
                 _FieldLabel(s.formDateLabel),
                 const SizedBox(height: 8),
                 _PickerField(
-                  onTap: _pickDate,
+                  onTap: debtLocked ? null : _pickDate,
                   icon: Icons.calendar_today_rounded,
                   text: formatDate(_occurredOn, locale),
                   trailingIcon: Icons.expand_more_rounded,
@@ -605,6 +637,67 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     return null;
   }
 
+  List<Widget> _personFields({
+    required List<Person> people,
+    required bool enabled,
+    required ThemeData theme,
+  }) {
+    final s = context.s;
+    return [
+      const SizedBox(height: 18),
+      _FieldLabel(s.formPersonLabel),
+      const SizedBox(height: 8),
+      TextField(
+        key: const Key('entry_person'),
+        controller: _personController,
+        enabled: enabled,
+        textCapitalization: TextCapitalization.words,
+        decoration: InputDecoration(
+          hintText: s.formPersonHint,
+          prefixIcon: const Icon(Icons.person_outline_rounded),
+        ),
+        onChanged: (_) => _clearIssues(),
+      ),
+      if (people.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text(s.formKnownPeople, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final person in people)
+              HumPressable(
+                onTap: enabled
+                    ? () {
+                        _personController.text = person.name;
+                        _clearIssues();
+                      }
+                    : null,
+                fill: AppColors.paper2,
+                edgeColor: AppColors.edge,
+                borderRadius: BorderRadius.circular(10),
+                edgeHeight: 2,
+                grain: 0.4,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
+                ),
+                child: Text(
+                  person.name,
+                  style: const TextStyle(
+                    fontFamily: 'Chillax',
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ];
+  }
 }
 
 class _FieldLabel extends StatelessWidget {
@@ -691,7 +784,7 @@ class _MainTypeSelector extends StatelessWidget {
 }
 
 class _PickerField extends StatelessWidget {
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final IconData? icon;
   final Widget? leading;
   final String text;

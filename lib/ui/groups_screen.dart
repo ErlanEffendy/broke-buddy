@@ -517,7 +517,17 @@ class _GroupCard extends StatelessWidget {
           if (display.phase == _GroupPhase.completed) ...[
             const SizedBox(height: 10),
             Text(
-              s.groupFixedInfo,
+              group.scheduleType == 'monthly'
+                  ? s.groupMonthlyInfo(
+                      formatDate(
+                        group.cycleStartDate != null &&
+                                isDateKeyValid(group.cycleStartDate!)
+                            ? group.cycleStartDate!
+                            : todayKey,
+                        locale,
+                      ),
+                    )
+                  : s.groupFixedInfo,
               style: theme.textTheme.bodySmall,
             ),
           ],

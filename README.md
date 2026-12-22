@@ -10,14 +10,15 @@ Broke Buddy replaces messy monthly notes with **periodic expense groups**, optio
 - **Format sheet (i button)** — shows the supported grammar, amount/date formats, real examples generated from your groups, and aliases.
 - **Form capture** — the exact-date path with native keypad amount input, group picker, date picker, note, type selector, and “Save & add another”.
 - **Expense groups** — each group has its own schedule:
-  - **Monthly** — repeats automatically; optional cycle start day from 1 to 28 (so payday cycles like the 25th–24th work). New monthly periods copy the previous period's budget.
-  - **Date range** — explicit start and end dates (for trips, projects, events). You can add more non-overlapping periods to the same group later.
+  - **Repeat monthly** — pick one cycle start date and the end date is derived automatically as the day before the next monthly occurrence (so 1 Dec gives 1–31 Dec, and 25 Nov gives 25 Nov–24 Dec). Dates 29–31 follow the end of shorter months. New monthly periods copy the previous period's budget. The cycle can be changed later from the period sheet or group detail: an empty first period is re-dated immediately, while groups with history keep existing periods unchanged and insert a transition period before the new cycle starts.
+  - **One-time only** — explicit start and end dates (for trips, projects, events). You can add more non-overlapping periods to the same group later.
 - **Optional budgets** — set a budget on any group period, or leave it without one. Past periods keep their own budget snapshot. No rollover in v1.
+- **Expense-linked debts** — an expense can be marked as a debt in two directions: **I owe** someone or **owed to me**. The expense still counts once in expenses and group budgets, while a linked debt entry appears on the Debts page. Expense rows in Group detail and Summary show live status pills — Unpaid, Partly paid with the remaining amount, or Paid — as payments are recorded. Payments are allocated oldest-first (FIFO) per person + direction. On the edit form, an unpaid linked expense syncs its debt entry; once payments exist, the debt link, person, amount, and date lock until those payments are removed.
 - **Summary** — arbitrary date range with presets or a custom range; income, expenses, net flow, spending by group, entries, and current debt totals.
-- **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules.
+- **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules. The Debts page can be filtered by direction (All / I owe / Owed to me) and status (Active / Paid / All); settled debts stay viewable with a Paid pill and their full history.
 - **Bilingual UI** — Bahasa Indonesia and English, following the device or overridden in Settings. Parser commands/aliases accept both languages.
-- **Backup** — share a JSON backup (full restore), share CSV entries, or restore from a JSON file. Files are generated on-device and only leave through the OS share sheet you choose.
-- **Design** — Hallmark redesign in the **Hum** theme: pear-yellow field figures, cream grained paper, torn sheet edges and tape, card-stock controls that press down, blue links, mint growth, one coral die-cut brand seal, and Chillax type throughout.
+- **Backup** — share a JSON backup (full restore; format v3, accepts v2 backups too), share CSV entries, or restore from a JSON file. Files are generated on-device and only leave through the OS share sheet you choose.
+- **Design** — Hallmark redesign in the **Hum** theme: pear-yellow field figures, cream grained paper, torn sheet edges and tape, card-stock controls that press down, blue links, mint growth, a custom cut-paper character logo, and Chillax type throughout. The logo appears in the Chat header, Settings, Android launcher/adaptive icons, Windows app icon, the Android launch screen, and the in-app splash with the **Broke Buddy** wordmark.
 
 ### Visual system (Hallmark · Hum)
 
@@ -47,7 +48,12 @@ Other supported lines:
 +500rb monthly allowance       → income
 pinjam cici 200rb              → I owe Cici Rp200,000
 bayar utang cici 100rb         → repay Cici Rp100,000
+utang cici 50rb food lunch     → Food expense Rp50,000 + I owe Cici
+piutang cici 50rb food lunch   → Food expense Rp50,000 + Cici owes me
+terima cici 50rb               → Cici repays me Rp50,000
 ```
+
+English keywords `owe`, `owed`, `collect`, `borrow`, and `repay` work too.
 
 Rules:
 
@@ -88,16 +94,21 @@ lib/
     models.dart             entry drafts, validation issues, receipts
     parser.dart             deterministic chat grammar
     chat_payload.dart       chat draft/receipt/error JSON payloads
-    period_math.dart        monthly range and overlap helpers
+    period_math.dart        monthly cycle, range and overlap helpers
   l10n/strings.dart         typed Indonesian + English strings
   state/providers.dart      Riverpod providers
   ui/
     hum_tokens.dart         Hum palette, Hallmark stamp and paper stocks
     hum.dart                grain, torn edges, tape, pressable card stock, pills
     theme.dart              Material theme built from Hum tokens + Chillax
-    widgets.dart            header, cards, group monogram marks, empty art, sheets
+    widgets.dart            header, cards, group monogram marks, Date buttons, sheets
+    splash_screen.dart      branded splash with logo + Broke Buddy wordmark
+    expense_debt.dart       live linked-debt status pills and lookup helpers
     ...                     screens and feature sheets
-assets/fonts/               Chillax-Medium.ttf, Chillax-Semibold.ttf
+assets/
+  branding/app_logo.png     cropped cut-paper logo used in-app and for icons
+  fonts/                    Chillax-Medium.ttf, Chillax-Semibold.ttf
+  broke-buddy-logo.png      original source logo artwork
 test/
   parser_test.dart          parser grammar and formats
   ledger_service_test.dart  periods, budgets, debts, backup, CSV

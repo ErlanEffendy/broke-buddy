@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
 import 'entry_form_sheet.dart';
+import 'expense_debt.dart';
 import 'hum.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -51,6 +52,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
     final debtEntries =
         ref.watch(debtLedgerEntriesProvider).valueOrNull ?? const <DebtLedgerEntry>[];
+    final debtStatuses = watchExpenseDebtStatuses(ref);
 
     final loading = (entriesAsync.isLoading && allEntries.isEmpty) ||
         (groupsAsync.isLoading && groups.isEmpty);
@@ -226,6 +228,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                                       ? null
                                       : groupsById[entries[i].groupId],
                                   locale: locale,
+                                  debtStatus: debtStatuses[entries[i].id],
                                   onTap: () => _editEntry(entries[i]),
                                 ),
                               ],
@@ -316,6 +319,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
   Future<void> _editEntry(LedgerEntry entry) async {
     final s = context.s;
     final service = ref.read(ledgerServiceProvider);
+    final status = readExpenseDebtStatuses(ref)[entry.id];
     final initial = EntryDraft(
       id: entry.id,
       type: entry.kind == 'income' ? EntryType.income : EntryType.expense,
@@ -323,6 +327,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
       occurredOn: entry.occurredOn,
       groupId: entry.groupId,
       note: entry.note,
+      personName: status?.personName,
+      debtDirection: status?.direction,
       source: entry.source,
     );
     final result = await showEntryFormSheet(
@@ -658,6 +664,7 @@ class _SummaryEntryRow extends StatelessWidget {
   final LedgerEntry entry;
   final ExpenseGroup? group;
   final String locale;
+  final ExpenseDebtStatus? debtStatus;
   final VoidCallback onTap;
 
   const _SummaryEntryRow({
@@ -665,6 +672,7 @@ class _SummaryEntryRow extends StatelessWidget {
     required this.group,
     required this.locale,
     required this.onTap,
+    this.debtStatus,
   });
 
   @override
@@ -747,6 +755,10 @@ class _SummaryEntryRow extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (debtStatus != null) ...[
+                    const SizedBox(height: 6),
+                    ExpenseDebtPills(status: debtStatus!, dense: true),
+                  ],
                 ],
               ),
             ),

@@ -10,7 +10,9 @@ import '../domain/models.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'cycle_form_sheet.dart';
 import 'entry_form_sheet.dart';
+import 'expense_debt.dart';
 import 'group_form_sheet.dart';
 import 'hum.dart';
 import 'period_form_sheet.dart';
@@ -71,7 +73,16 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   }
 
   Future<void> _editPeriod(ExpenseGroup group, GroupPeriod period) async {
-    await showPeriodFormSheet(context, group: group, period: period);
+    final result =
+        await showPeriodFormSheet(context, group: group, period: period);
+    if (result == PeriodFormResult.changeCycle && mounted) {
+      await _changeCycle(group);
+    }
+  }
+
+  Future<void> _changeCycle(ExpenseGroup group) async {
+    if (group.scheduleType != scheduleMonthly) return;
+    await showCycleFormSheet(context, group: group);
   }
 
   Future<void> _addPeriod(ExpenseGroup group, List<GroupPeriod> periods) async {
@@ -136,6 +147,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   Future<void> _editEntry(LedgerEntry entry) async {
     final s = context.s;
     final service = ref.read(ledgerServiceProvider);
+    final status = readExpenseDebtStatuses(ref)[entry.id];
     final initial = EntryDraft(
       id: entry.id,
       type: entry.kind == 'income' ? EntryType.income : EntryType.expense,
@@ -143,6 +155,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       occurredOn: entry.occurredOn,
       groupId: entry.groupId,
       note: entry.note,
+      personName: status?.personName,
+      debtDirection: status?.direction,
       source: entry.source,
     );
     final result = await showEntryFormSheet(
@@ -211,6 +225,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       ..sort((a, b) => b.startDate.compareTo(a.startDate));
     final entries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
     final aliases = aliasesAsync.valueOrNull ?? const <GroupAlias>[];
+    final debtStatuses = watchExpenseDebtStatuses(ref);
     final service = ref.read(ledgerServiceProvider);
     final todayKey = dateKey(service.now);
     final locale = context.localeCode;
@@ -250,9 +265,17 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         .where((e) => e.kind == 'expense')
         .fold<int>(0, (sum, e) => sum + e.amount);
 
-    final subtitle = group.scheduleType == scheduleMonthly
-        ? s.groupMonthlyInfo(group.monthlyStartDay ?? 1)
-        : s.groupFixedInfo;
+    String subtitle;
+    if (group.scheduleType == scheduleMonthly) {
+      final anchorKey = group.cycleStartDate;
+      subtitle = s.groupMonthlyInfo(
+        anchorKey != null && isDateKeyValid(anchorKey)
+            ? formatDate(anchorKey, locale)
+            : formatDate(todayKey, locale),
+      );
+    } else {
+      subtitle = s.groupFixedInfo;
+    }
     final fullSubtitle =
         archived ? '$subtitle, ${s.groupArchivedInfo}' : subtitle;
 
@@ -393,11 +416,17 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                           Padding(
                             padding: const EdgeInsets.only(right: 8, bottom: 4),
                             child: HumSelectPill(
-                              label: formatPeriodLabel(
-                                period.startDate,
-                                period.endDate,
-                                locale,
-                              ),
+                              label: period.isTransition
+                                  ? '${s.periodTransitionLabel}: ${formatPeriodLabel(
+                                      period.startDate,
+                                      period.endDate,
+                                      locale,
+                                    )}'
+                                  : formatPeriodLabel(
+                                      period.startDate,
+                                      period.endDate,
+                                      locale,
+                                    ),
                               selected: period.id == effectivePeriodId,
                               onTap: () => setState(
                                 () => _selectedPeriodId = period.id,
@@ -424,10 +453,12 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   if (selectedPeriod != null)
                     _PeriodSummaryCard(
                       period: selectedPeriod,
+                      isMonthly: group.scheduleType == scheduleMonthly,
                       todayKey: todayKey,
                       spent: spent,
                       archived: archived,
                       onEdit: () => _editPeriod(group!, selectedPeriod!),
+                      onChangeCycle: () => _changeCycle(group!),
                     ),
                 ],
                 const SizedBox(height: 20),
@@ -468,6 +499,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                           _EntryRow(
                             entry: periodEntries[i],
                             locale: locale,
+                            debtStatus: debtStatuses[periodEntries[i].id],
                             onTap: () => _editEntry(periodEntries[i]),
                           ),
                         ],
@@ -485,17 +517,21 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
 
 class _PeriodSummaryCard extends StatelessWidget {
   final GroupPeriod period;
+  final bool isMonthly;
   final String todayKey;
   final int spent;
   final bool archived;
   final VoidCallback onEdit;
+  final VoidCallback onChangeCycle;
 
   const _PeriodSummaryCard({
     required this.period,
+    required this.isMonthly,
     required this.todayKey,
     required this.spent,
     required this.archived,
     required this.onEdit,
+    required this.onChangeCycle,
   });
 
   @override
@@ -536,12 +572,12 @@ class _PeriodSummaryCard extends StatelessWidget {
         ? (overBudget ? AppColors.danger : AppColors.ink)
         : budgetStatusColor(ratio);
 
-    Widget linkButton(String label) {
+    Widget linkButton(String label, VoidCallback onTap) {
       return TextButton(
-        onPressed: onEdit,
+        onPressed: onTap,
         style: TextButton.styleFrom(
           foregroundColor: linkColor,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           minimumSize: const Size(0, 36),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
@@ -554,6 +590,15 @@ class _PeriodSummaryCard extends StatelessWidget {
         ),
         child: Text(label),
       );
+    }
+
+    List<Widget> actionLinks() {
+      if (archived) return const [];
+      if (!isMonthly) return [linkButton(s.groupDetailEditPeriod, onEdit)];
+      return [
+        linkButton(s.groupDetailEditBudget, onEdit),
+        linkButton(s.groupDetailChangeCycle, onChangeCycle),
+      ];
     }
 
     return TornPaper(
@@ -576,6 +621,14 @@ class _PeriodSummaryCard extends StatelessWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
+                if (period.isTransition) ...[
+                  const SizedBox(width: 6),
+                  Pill(
+                    label: s.periodTransitionLabel,
+                    foreground: AppColors.ink2,
+                    background: active ? AppColors.card : AppColors.sugar,
+                  ),
+                ],
                 const SizedBox(width: 8),
                 Pill(
                   label: statusLabel,
@@ -661,7 +714,11 @@ class _PeriodSummaryCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: linkButton(s.groupDetailEditPeriod),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actionLinks(),
+                  ),
                 ),
               ],
             ] else
@@ -673,7 +730,17 @@ class _PeriodSummaryCard extends StatelessWidget {
                     background: active ? AppColors.card : AppColors.paper2,
                   ),
                   const Spacer(),
-                  if (!archived) linkButton(s.groupDetailNoBudgetCta),
+                  if (!archived)
+                    Flexible(
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ...actionLinks(),
+                          linkButton(s.groupDetailNoBudgetCta, onEdit),
+                        ],
+                      ),
+                    ),
                 ],
               ),
           ],
@@ -686,12 +753,14 @@ class _PeriodSummaryCard extends StatelessWidget {
 class _EntryRow extends StatelessWidget {
   final LedgerEntry entry;
   final String locale;
+  final ExpenseDebtStatus? debtStatus;
   final VoidCallback onTap;
 
   const _EntryRow({
     required this.entry,
     required this.locale,
     required this.onTap,
+    this.debtStatus,
   });
 
   @override
@@ -774,6 +843,10 @@ class _EntryRow extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (debtStatus != null) ...[
+                    const SizedBox(height: 6),
+                    ExpenseDebtPills(status: debtStatus!, dense: true),
+                  ],
                 ],
               ),
             ),

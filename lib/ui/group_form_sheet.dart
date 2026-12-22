@@ -11,6 +11,7 @@ import '../domain/parser.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
 import '../state/providers.dart';
+import 'cycle_form_sheet.dart';
 import 'hum.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -42,7 +43,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
   late final TextEditingController _budgetController;
   late int _colorValue;
   late String _scheduleType;
-  late int _startDay;
+  late DateTime _cycleStart;
   late DateTime _fixedStart;
   late DateTime _fixedEnd;
   String? _error;
@@ -62,9 +63,13 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
       group?.colorValue ?? groupColorChoices.first,
     );
     _scheduleType = group?.scheduleType ?? scheduleMonthly;
-    _startDay = group?.monthlyStartDay ?? 1;
 
-    DateTime today = dateOnly(service.now);
+    final DateTime today = dateOnly(service.now);
+    _cycleStart = DateTime(today.year, today.month, 1);
+    final cycleKey = group?.cycleStartDate;
+    if (cycleKey != null && isDateKeyValid(cycleKey)) {
+      _cycleStart = parseDateKey(cycleKey);
+    }
     _fixedStart = today;
     _fixedEnd = addDays(today, 6);
     if (group != null) {
@@ -93,6 +98,20 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+  }
+
+  Future<void> _pickCycleStart() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _cycleStart,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    setState(() {
+      _cycleStart = picked;
+      _error = null;
+    });
   }
 
   Future<void> _pickDate({required bool isStart}) async {
@@ -151,7 +170,8 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
           emoji: '',
           colorValue: _colorValue,
           scheduleType: _scheduleType,
-          monthlyStartDay: _startDay,
+          cycleStartDate:
+              _scheduleType == scheduleMonthly ? dateKey(_cycleStart) : null,
           startDate: _scheduleType == scheduleFixed ? dateKey(_fixedStart) : null,
           endDate: _scheduleType == scheduleFixed ? dateKey(_fixedEnd) : null,
           budgetAmount: budget,
@@ -187,10 +207,14 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
       if (!groupColorChoices.contains(_colorValue)) _colorValue,
     ];
 
-    final monthlyRange = monthlyPeriodRange(service.now, _startDay);
-    final monthlyLabel = formatPeriodLabel(
-      monthlyRange.startKey,
-      monthlyRange.endKey,
+    final cyclePreview = previewMonthlyCycles(_cycleStart, service.now, count: 3);
+    final existingGroup = widget.group;
+    final existingIsMonthly = existingGroup?.scheduleType == scheduleMonthly;
+    final existingAnchorKey = existingGroup?.cycleStartDate;
+    final existingAnchorText = formatDate(
+      existingAnchorKey != null && isDateKeyValid(existingAnchorKey)
+          ? existingAnchorKey
+          : dateKey(_cycleStart),
       locale,
     );
 
@@ -283,24 +307,28 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                         Row(
                           children: [
                             Icon(
-                              widget.group!.scheduleType == scheduleMonthly
+                              existingIsMonthly
                                   ? Icons.event_repeat_rounded
                                   : Icons.date_range_rounded,
                               size: 18,
                               color: AppColors.ink2,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              widget.group!.scheduleType == scheduleMonthly
-                                  ? s.groupMonthlyInfo(_startDay)
-                                  : s.groupFixedInfo,
-                              style: theme.textTheme.titleSmall,
+                            Expanded(
+                              child: Text(
+                                existingIsMonthly
+                                    ? s.groupMonthlyInfo(existingAnchorText)
+                                    : s.groupFixedInfo,
+                                style: theme.textTheme.titleSmall,
+                              ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          s.groupScheduleLocked,
+                          existingIsMonthly
+                              ? s.groupScheduleLocked
+                              : s.groupScheduleLockedFixed,
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
@@ -320,7 +348,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                         }),
                       ),
                       HumSelectPill(
-                        label: s.groupScheduleFixed,
+                        label: s.groupScheduleOnce,
                         selected: _scheduleType == scheduleFixed,
                         onTap: () => setState(() {
                           _scheduleType = scheduleFixed;
@@ -331,38 +359,34 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                   ),
                   const SizedBox(height: 12),
                   if (_scheduleType == scheduleMonthly) ...[
-                    _Label(s.groupStartDayLabel),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<int>(
-                      initialValue: _startDay,
-                      decoration: const InputDecoration(
-                        suffixIcon: Icon(Icons.expand_more_rounded),
-                      ),
-                      items: [
-                        for (var day = 1; day <= 28; day++)
-                          DropdownMenuItem(
-                            value: day,
-                            child: Text('$day'),
+                    HumDateButton(
+                      key: const Key('group_cycle_start'),
+                      label: s.groupCycleStartLabel,
+                      value: formatDate(dateKey(_cycleStart), locale),
+                      onTap: _pickCycleStart,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      s.groupCycleHelper,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    CyclePreviewCard(
+                      lines: [
+                        for (var i = 0; i < cyclePreview.length; i++)
+                          CyclePreviewLine(
+                            label: i == 0
+                                ? s.cyclePreviewPeriod
+                                : (i == 1 ? s.cyclePreviewNext : ''),
+                            range: cyclePreview[i],
                           ),
                       ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _startDay = value;
-                          _error = null;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      s.groupStartDayHelper(monthlyLabel),
-                      style: theme.textTheme.bodySmall,
                     ),
                   ] else ...[
                     Row(
                       children: [
                         Expanded(
-                          child: _DateButton(
+                          child: HumDateButton(
                             label: s.groupStartDateLabel,
                             value: formatDate(dateKey(_fixedStart), locale),
                             onTap: () => _pickDate(isStart: true),
@@ -370,7 +394,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: _DateButton(
+                          child: HumDateButton(
                             label: s.groupEndDateLabel,
                             value: formatDate(dateKey(_fixedEnd), locale),
                             onTap: () => _pickDate(isStart: false),
@@ -460,51 +484,6 @@ class _Label extends StatelessWidget {
             fontSize: 14,
             color: AppColors.ink2,
           ),
-    );
-  }
-}
-
-class _DateButton extends StatelessWidget {
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  const _DateButton({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return HumPressable(
-      onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
-      borderRadius: BorderRadius.circular(14),
-      edgeHeight: 3,
-      grain: 0.5,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 3),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const Icon(Icons.calendar_today_rounded,
-                  size: 15, color: AppColors.muted),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

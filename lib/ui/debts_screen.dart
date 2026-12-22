@@ -13,6 +13,10 @@ import 'settings_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+enum _DirectionFilter { all, owe, receivable }
+
+enum _StatusFilter { active, paid, all }
+
 class _DebtView {
   final Debt debt;
   final Person person;
@@ -40,22 +44,27 @@ class DebtsScreen extends ConsumerStatefulWidget {
 }
 
 class _DebtsScreenState extends ConsumerState<DebtsScreen> {
+  _DirectionFilter _directionFilter = _DirectionFilter.all;
+  _StatusFilter _statusFilter = _StatusFilter.active;
+
   List<_DebtView> _views(
     List<Debt> debts,
     List<Person> people,
     List<DebtLedgerEntry> entries,
   ) {
     final peopleById = {for (final person in people) person.id: person};
+    final entriesByDebt = <String, List<DebtLedgerEntry>>{};
+    for (final entry in entries) {
+      entriesByDebt.putIfAbsent(entry.debtId, () => []).add(entry);
+    }
     final result = <_DebtView>[];
     for (final debt in debts) {
       final person = peopleById[debt.personId];
       if (person == null) continue;
-      final balance = computeDebtBalance(
-        entries.where((e) => e.debtId == debt.id),
-      );
-      if (balance > 0) {
-        result.add(_DebtView(debt: debt, person: person, balance: balance));
-      }
+      final debtEntries = entriesByDebt[debt.id] ?? const <DebtLedgerEntry>[];
+      if (debtEntries.isEmpty) continue;
+      final balance = computeDebtBalance(debtEntries);
+      result.add(_DebtView(debt: debt, person: person, balance: balance));
     }
     result.sort((a, b) => b.balance.compareTo(a.balance));
     return result;
@@ -129,6 +138,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final theme = Theme.of(context);
     final debtsAsync = ref.watch(debtsProvider);
     final peopleAsync = ref.watch(peopleProvider);
     final entriesAsync = ref.watch(debtLedgerEntriesProvider);
@@ -138,21 +148,40 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
     final loading = debtsAsync.isLoading &&
         peopleAsync.isLoading &&
         entriesAsync.isLoading;
-    final views = _views(debts, people, entries);
-    final owe = views
+    final allViews = _views(debts, people, entries);
+    final activeViews = allViews.where((v) => v.balance > 0).toList();
+    final totalOwe = activeViews
+        .where((v) => v.debt.direction == DebtKeys.iOwe)
+        .fold<int>(0, (sum, v) => sum + v.balance);
+    final totalReceivable = activeViews
+        .where((v) => v.debt.direction == DebtKeys.owedToMe)
+        .fold<int>(0, (sum, v) => sum + v.balance);
+    final filtered = allViews.where((view) {
+      final directionOk = switch (_directionFilter) {
+        _DirectionFilter.all => true,
+        _DirectionFilter.owe => view.debt.direction == DebtKeys.iOwe,
+        _DirectionFilter.receivable =>
+          view.debt.direction == DebtKeys.owedToMe,
+      };
+      final statusOk = switch (_statusFilter) {
+        _StatusFilter.active => view.balance > 0,
+        _StatusFilter.paid => view.balance <= 0,
+        _StatusFilter.all => true,
+      };
+      return directionOk && statusOk;
+    }).toList();
+    final owe = filtered
         .where((v) => v.debt.direction == DebtKeys.iOwe)
         .toList();
-    final receivable = views
+    final receivable = filtered
         .where((v) => v.debt.direction == DebtKeys.owedToMe)
         .toList();
-    final totalOwe = owe.fold<int>(0, (sum, v) => sum + v.balance);
-    final totalReceivable =
-        receivable.fold<int>(0, (sum, v) => sum + v.balance);
+    final hasAnyDebt = allViews.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.transparent,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButton: views.isEmpty
+      floatingActionButton: !hasAnyDebt
           ? null
           : Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -172,7 +201,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
-                : views.isEmpty
+                : !hasAnyDebt
                     ? EmptyState(
                         glyph: 'Rp',
                         field: AppColors.sandLight,
@@ -219,6 +248,109 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                               ],
                             ),
                           ),
+                          const SizedBox(height: 16),
+                          Text(
+                            s.debtsFilterDirection,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink2,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              HumSelectPill(
+                                key: const Key('debts_filter_direction_all'),
+                                label: s.debtsFilterAll,
+                                selected:
+                                    _directionFilter == _DirectionFilter.all,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _directionFilter = _DirectionFilter.all,
+                                ),
+                              ),
+                              HumSelectPill(
+                                key: const Key('debts_filter_direction_owe'),
+                                label: s.debtsOwe,
+                                selected:
+                                    _directionFilter == _DirectionFilter.owe,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _directionFilter = _DirectionFilter.owe,
+                                ),
+                              ),
+                              HumSelectPill(
+                                key: const Key(
+                                  'debts_filter_direction_receivable',
+                                ),
+                                label: s.debtsReceivable,
+                                selected: _directionFilter ==
+                                    _DirectionFilter.receivable,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _directionFilter =
+                                      _DirectionFilter.receivable,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            s.debtsFilterStatus,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink2,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              HumSelectPill(
+                                key: const Key('debts_filter_status_active'),
+                                label: s.debtsFilterActive,
+                                selected:
+                                    _statusFilter == _StatusFilter.active,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _statusFilter = _StatusFilter.active,
+                                ),
+                              ),
+                              HumSelectPill(
+                                key: const Key('debts_filter_status_paid'),
+                                label: s.debtStatusPaid,
+                                selected: _statusFilter == _StatusFilter.paid,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _statusFilter = _StatusFilter.paid,
+                                ),
+                              ),
+                              HumSelectPill(
+                                key: const Key('debts_filter_status_all'),
+                                label: s.debtsFilterAll,
+                                selected: _statusFilter == _StatusFilter.all,
+                                dense: true,
+                                onTap: () => setState(
+                                  () => _statusFilter = _StatusFilter.all,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (filtered.isEmpty) ...[
+                            const SizedBox(height: 22),
+                            AppCard(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                s.debtsFilterEmpty,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ),
+                          ],
                           if (owe.isNotEmpty) ...[
                             const SizedBox(height: 22),
                             SectionHeader(title: s.debtsOwe),
@@ -250,6 +382,18 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
       ),
     );
   }
+}
+
+String? _originLabel(
+  DebtLedgerEntry entry,
+  Map<String, LedgerEntry> expensesById,
+  Map<String, ExpenseGroup> groupsById,
+  AppStrings s,
+) {
+  if (entry.expenseId == null) return null;
+  final expense = expensesById[entry.expenseId!];
+  final group = expense?.groupId == null ? null : groupsById[expense!.groupId];
+  return s.debtsOriginExpense(group?.name ?? s.typeExpense);
 }
 
 class _TotalFigure extends StatelessWidget {
@@ -309,6 +453,7 @@ class _DebtCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isOwe = view.debt.direction == DebtKeys.iOwe;
     final color = isOwe ? AppColors.amberInk : AppColors.mintDeep;
+    final settled = view.balance <= 0;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -327,9 +472,26 @@ class _DebtCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  isOwe ? s.debtsOwe : s.debtsReceivable,
-                  style: theme.textTheme.bodySmall,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      isOwe ? s.debtsOwe : s.debtsReceivable,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (settled)
+                      Pill(
+                        label: s.debtStatusPaid,
+                        foreground: AppColors.mintDeep,
+                        background: AppColors.mintSoft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -338,7 +500,7 @@ class _DebtCard extends StatelessWidget {
           Text(
             formatRupiah(view.balance),
             style: theme.textTheme.titleSmall?.copyWith(
-              color: color,
+              color: settled ? AppColors.muted : color,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -397,9 +559,15 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
     final entries = (entriesAsync.valueOrNull ?? const <DebtLedgerEntry>[])
         .where((e) => e.debtId == widget.debtId)
         .toList();
+    final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final ledgerEntries =
+        ref.watch(ledgerEntriesProvider).valueOrNull ?? const <LedgerEntry>[];
+    final groupsById = {for (final group in groups) group.id: group};
+    final expensesById = {for (final entry in ledgerEntries) entry.id: entry};
     final balance = computeDebtBalance(entries);
     final isOwe = widget.direction == DebtKeys.iOwe;
     final color = isOwe ? AppColors.amberInk : AppColors.mintDeep;
+    final settled = balance <= 0;
 
     void request(EntryType type) {
       Navigator.of(context).pop(
@@ -435,12 +603,29 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              isOwe ? s.debtsOwe : s.debtsReceivable,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink2,
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  isOwe ? s.debtsOwe : s.debtsReceivable,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink2,
+                                  ),
+                                ),
+                                if (settled)
+                                  Pill(
+                                    label: s.debtStatusPaid,
+                                    foreground: AppColors.mintDeep,
+                                    background: AppColors.mintSoft,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -449,7 +634,7 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
                                 fontWeight: FontWeight.w600,
                                 fontSize: 30,
                                 letterSpacing: -0.6,
-                                color: color,
+                                color: settled ? AppColors.muted : color,
                               ),
                             ),
                           ],
@@ -511,6 +696,12 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
                             _DebtHistoryRow(
                               entry: entries[i],
                               locale: locale,
+                              originLabel: _originLabel(
+                                entries[i],
+                                expensesById,
+                                groupsById,
+                                s,
+                              ),
                               onDelete: () => _deleteEntry(entries[i]),
                             ),
                           ],
@@ -530,12 +721,14 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
 class _DebtHistoryRow extends StatelessWidget {
   final DebtLedgerEntry entry;
   final String locale;
+  final String? originLabel;
   final VoidCallback onDelete;
 
   const _DebtHistoryRow({
     required this.entry,
     required this.locale,
     required this.onDelete,
+    this.originLabel,
   });
 
   @override
@@ -592,6 +785,12 @@ class _DebtHistoryRow extends StatelessWidget {
                         note,
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: AppColors.ink2),
+                      ),
+                    if (originLabel != null)
+                      Text(
+                        originLabel!,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: AppColors.muted),
                       ),
                   ],
                 ),

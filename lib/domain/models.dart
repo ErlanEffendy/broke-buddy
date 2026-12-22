@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'period_math.dart';
+
 const Object _unset = Object();
 
 /// The kinds of records a chat line or form can produce.
@@ -57,6 +59,10 @@ class EntryDraft {
   final String? groupId;
   final String note;
   final String? personName;
+
+  /// For expenses only: `i_owe` or `owed_to_me` links the expense to a debt
+  /// ledger entry. Null means a normal expense.
+  final String? debtDirection;
   final String source;
 
   const EntryDraft({
@@ -67,8 +73,13 @@ class EntryDraft {
     this.groupId,
     this.note = '',
     this.personName,
+    this.debtDirection,
     this.source = 'form',
   });
+
+  bool get hasDebtLink =>
+      type == EntryType.expense &&
+      (debtDirection == DebtKeys.iOwe || debtDirection == DebtKeys.owedToMe);
 
   EntryDraft copyWith({
     String? id,
@@ -78,6 +89,7 @@ class EntryDraft {
     Object? groupId = _unset,
     String? note,
     Object? personName = _unset,
+    Object? debtDirection = _unset,
     String? source,
   }) {
     return EntryDraft(
@@ -89,6 +101,9 @@ class EntryDraft {
       note: note ?? this.note,
       personName:
           identical(personName, _unset) ? this.personName : personName as String?,
+      debtDirection: identical(debtDirection, _unset)
+          ? this.debtDirection
+          : debtDirection as String?,
       source: source ?? this.source,
     );
   }
@@ -101,6 +116,7 @@ class EntryDraft {
         'groupId': groupId,
         'note': note,
         'personName': personName,
+        'debtDirection': debtDirection,
         'source': source,
       };
 
@@ -113,6 +129,7 @@ class EntryDraft {
       groupId: json['groupId'] as String?,
       note: json['note'] as String? ?? '',
       personName: json['personName'] as String?,
+      debtDirection: json['debtDirection'] as String?,
       source: json['source'] as String? ?? 'chat',
     );
   }
@@ -159,6 +176,7 @@ enum DraftIssueCode {
   groupNotFound,
   periodMissing,
   personMissing,
+  debtLinkInvalid,
   debtNotFound,
   overpay,
 }
@@ -206,6 +224,13 @@ class ReceiptItem {
   final String? groupEmoji;
   final String? personName;
 
+  /// Ledger entry id for expenses/income, used by receipt cards to resolve
+  /// live expense-linked debt status.
+  final String? entryId;
+
+  /// For expenses linked to a debt, the debt direction.
+  final String? debtDirection;
+
   /// Budget snapshot at save time. `budgetAmount == null` means no budget.
   final int? budgetAmount;
   final int? periodSpent;
@@ -223,6 +248,8 @@ class ReceiptItem {
     this.groupName,
     this.groupEmoji,
     this.personName,
+    this.entryId,
+    this.debtDirection,
     this.budgetAmount,
     this.periodSpent,
     this.periodStart,
@@ -238,6 +265,8 @@ class ReceiptItem {
         'groupName': groupName,
         'groupEmoji': groupEmoji,
         'personName': personName,
+        'entryId': entryId,
+        'debtDirection': debtDirection,
         'budgetAmount': budgetAmount,
         'periodSpent': periodSpent,
         'periodStart': periodStart,
@@ -254,12 +283,43 @@ class ReceiptItem {
       groupName: json['groupName'] as String?,
       groupEmoji: json['groupEmoji'] as String?,
       personName: json['personName'] as String?,
+      entryId: json['entryId'] as String?,
+      debtDirection: json['debtDirection'] as String?,
       budgetAmount: (json['budgetAmount'] as num?)?.toInt(),
       periodSpent: (json['periodSpent'] as num?)?.toInt(),
       periodStart: json['periodStart'] as String?,
       periodEnd: json['periodEnd'] as String?,
       balanceAfter: (json['balanceAfter'] as num?)?.toInt(),
     );
+  }
+}
+
+enum ExpenseDebtState { unpaid, partial, paid }
+
+/// Live status of an expense that is linked to a debt ledger entry.
+class ExpenseDebtStatus {
+  final String expenseId;
+  final String debtId;
+  final String personName;
+  final String direction;
+  final int total;
+  final int paid;
+
+  const ExpenseDebtStatus({
+    required this.expenseId,
+    required this.debtId,
+    required this.personName,
+    required this.direction,
+    required this.total,
+    required this.paid,
+  });
+
+  int get remaining => total - paid;
+
+  ExpenseDebtState get state {
+    if (paid <= 0) return ExpenseDebtState.unpaid;
+    if (paid >= total) return ExpenseDebtState.paid;
+    return ExpenseDebtState.partial;
   }
 }
 
@@ -272,4 +332,28 @@ class LedgerException implements Exception {
 
   @override
   String toString() => 'LedgerException($code, $detail)';
+}
+
+/// Preview of changing a monthly group's cycle start date.
+///
+/// In [immediate] mode the group only has its first period with no entries,
+/// so that period can be re-dated. Otherwise existing periods stay untouched:
+/// [latestExisting] is the last one, [transition] is the optional bridge to
+/// the first new cycle, and [newPeriods] are the upcoming regular cycles.
+class CycleChangePreview {
+  final bool immediate;
+  final String cycleStartDate;
+  final PeriodRange? latestExisting;
+  final PeriodRange? transition;
+  final List<PeriodRange> newPeriods;
+  final int? copiedBudget;
+
+  const CycleChangePreview({
+    required this.immediate,
+    required this.cycleStartDate,
+    required this.latestExisting,
+    required this.transition,
+    required this.newPeriods,
+    required this.copiedBudget,
+  });
 }
