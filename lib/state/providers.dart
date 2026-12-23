@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/attachment_store.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../data/notification_gateway.dart';
+import '../data/reminder_coordinator.dart';
 
 /// Overridden in `main()` with the real on-device database.
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -73,6 +75,36 @@ final settingsProvider = StreamProvider<Map<String, String>>((ref) {
       );
 });
 
+final entryTemplatesProvider = StreamProvider<List<EntryTemplate>>((ref) {
+  return ref.watch(databaseProvider).watchEntryTemplates();
+});
+
+final recurringRulesProvider = StreamProvider<List<RecurringRule>>((ref) {
+  return ref.watch(databaseProvider).watchRecurringRules();
+});
+
+final recurringOccurrencesProvider =
+    StreamProvider<List<RecurringOccurrence>>((ref) {
+  return ref.watch(databaseProvider).watchRecurringOccurrences();
+});
+
+final savingsGoalsProvider = StreamProvider<List<SavingsGoal>>((ref) {
+  return ref.watch(databaseProvider).watchSavingsGoals();
+});
+
+final savingsContributionsProvider =
+    StreamProvider<List<SavingsContribution>>((ref) {
+  return ref.watch(databaseProvider).watchSavingsContributions();
+});
+
+final trashSnapshotsProvider = StreamProvider<List<TrashSnapshot>>((ref) {
+  return ref.watch(databaseProvider).watchTrashSnapshots();
+});
+
+final deletedLedgerEntriesProvider = StreamProvider<List<LedgerEntry>>((ref) {
+  return ref.watch(databaseProvider).watchDeletedLedgerEntries();
+});
+
 /// Null means "follow the device language". Values: `id` or `en`.
 final localeOverrideProvider = Provider<Locale?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
@@ -92,3 +124,17 @@ Future<ExpenseGroup?> groupById(WidgetRef ref, String? id) async {
   final fromDb = await ref.read(ledgerServiceProvider).getGroup(id);
   return fromDb;
 }
+
+/// Platform notification gateway. Defaults to a safe no-op until the app layer
+/// overrides it with [FlutterLocalNotificationGateway].
+final notificationGatewayProvider = Provider<NotificationGateway>((ref) {
+  return const NoopNotificationGateway();
+});
+
+final reminderCoordinatorProvider = Provider<ReminderCoordinator>((ref) {
+  return ReminderCoordinator(
+    ref.watch(databaseProvider),
+    ref.watch(notificationGatewayProvider),
+    clock: () => ref.read(ledgerServiceProvider).now,
+  );
+});

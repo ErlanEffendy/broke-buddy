@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_goals.dart';
 import '../state/providers.dart';
 import 'attachment_view.dart';
 import 'cycle_form_sheet.dart';
@@ -16,11 +19,26 @@ import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
 import 'group_form_sheet.dart';
 import 'hum.dart';
+import 'insights_widgets.dart';
 import 'period_form_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 enum _GroupMenu { edit, archive, restore }
+
+String _restoreErrorText(BuildContext context, LedgerException error) {
+  final g = context.gS;
+  switch (error.code) {
+    case 'entryNotDeleted':
+      return g.errorEntryNotDeleted;
+    case 'groupArchived':
+      return g.errorGroupArchived;
+    case 'periodMissing':
+      return g.errorPeriodMissing;
+    default:
+      return context.s.ledgerError(error.code, error.detail);
+  }
+}
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final String groupId;
@@ -74,8 +92,11 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   }
 
   Future<void> _editPeriod(ExpenseGroup group, GroupPeriod period) async {
-    final result =
-        await showPeriodFormSheet(context, group: group, period: period);
+    final result = await showPeriodFormSheet(
+      context,
+      group: group,
+      period: period,
+    );
     if (result == PeriodFormResult.changeCycle && mounted) {
       await _changeCycle(group);
     }
@@ -98,11 +119,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       }
       start = addDays(parseDateKey(latestEnd), 1);
     }
-    await showPeriodFormSheet(
-      context,
-      group: group,
-      suggestedStart: start,
-    );
+    await showPeriodFormSheet(context, group: group, suggestedStart: start);
   }
 
   String _defaultDateInPeriod(GroupPeriod period) {
@@ -145,8 +162,45 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     }
   }
 
+  Future<void> _repeatEntry(LedgerEntry entry) async {
+    final s = context.s;
+    final g = context.gS;
+    final service = ref.read(ledgerServiceProvider);
+    final status = readExpenseDebtStatuses(ref)[entry.id];
+    final initial = EntryDraft(
+      id: const Uuid().v4(),
+      type: entry.kind == 'income' ? EntryType.income : EntryType.expense,
+      amount: entry.amount,
+      occurredOn: service.todayKey,
+      groupId: entry.groupId,
+      note: entry.note,
+      personName: status?.personName,
+      debtDirection: status?.direction,
+      source: 'form',
+    );
+    final result = await showEntryFormSheet(
+      context,
+      initialDraft: initial,
+      lockType: true,
+      sheetTitle: g.repeatEntryTitle,
+    );
+    if (result == null || result.draft == null) return;
+    try {
+      await service.saveDrafts([result.draft!]);
+      if (!mounted) return;
+      showAppSnack(context, s.chatReceiptSaved);
+    } on LedgerException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, s.ledgerError(error.code, error.detail));
+    } catch (_) {
+      if (mounted) showAppSnack(context, s.genericError);
+    }
+  }
+
   Future<void> _editEntry(LedgerEntry entry) async {
     final s = context.s;
+    final g = context.gS;
+    final messenger = ScaffoldMessenger.of(context);
     final service = ref.read(ledgerServiceProvider);
     final status = readExpenseDebtStatuses(ref)[entry.id];
     final initial = EntryDraft(
@@ -172,7 +226,31 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     try {
       if (result.delete) {
         await service.deleteLedgerEntry(entry.id);
-        if (mounted) showAppSnack(context, s.entryDeleted);
+        if (!mounted) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(s.entryDeleted),
+              action: SnackBarAction(
+                label: g.undoAction,
+                textColor: AppColors.pear,
+                onPressed: () async {
+                  try {
+                    await service.restoreLedgerEntry(entry.id);
+                    if (!mounted) return;
+                    showAppSnack(context, context.gS.entryRestored);
+                  } on LedgerException catch (error) {
+                    if (!mounted) return;
+                    showAppSnack(context, _restoreErrorText(context, error));
+                  } catch (_) {
+                    if (!mounted) return;
+                    showAppSnack(context, context.s.genericError);
+                  }
+                },
+              ),
+            ),
+          );
       } else if (result.draft != null) {
         await service.updateLedgerEntry(entry.id, result.draft!);
         if (mounted) showAppSnack(context, s.chatReceiptSaved);
@@ -221,18 +299,43 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       );
     }
 
-    final allPeriods = (periodsAsync.valueOrNull ?? const <GroupPeriod>[])
-        .where((p) => p.groupId == group!.id)
-        .toList()
+    final everyPeriod = periodsAsync.valueOrNull ?? const <GroupPeriod>[];
+    final allPeriods = everyPeriod.where((p) => p.groupId == group!.id).toList()
       ..sort((a, b) => b.startDate.compareTo(a.startDate));
     final entries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
     final aliases = aliasesAsync.valueOrNull ?? const <GroupAlias>[];
     final debtStatuses = watchExpenseDebtStatuses(ref);
     final attachmentsByEntry = watchAttachmentsByEntry(ref);
     final service = ref.read(ledgerServiceProvider);
-    final todayKey = dateKey(service.now);
+    final today = service.now;
+    final todayKey = dateKey(today);
     final locale = context.localeCode;
     final archived = group.archivedAt != null;
+
+    PeriodForecast? currentForecast;
+    for (final forecast in computeForecasts(
+      groups: groups,
+      periods: everyPeriod,
+      entries: entries,
+      today: today,
+    )) {
+      if (forecast.groupId == group.id) {
+        currentForecast = forecast;
+        break;
+      }
+    }
+    GroupSafeToSpend? currentSafe;
+    for (final row in computeSafeToSpend(
+      groups: groups,
+      periods: everyPeriod,
+      entries: entries,
+      today: today,
+    ).groups) {
+      if (row.groupId == group.id) {
+        currentSafe = row;
+        break;
+      }
+    }
 
     String defaultPeriodId() {
       for (final period in allPeriods) {
@@ -240,15 +343,15 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           return period.id;
         }
       }
-      final upcoming = allPeriods
-          .where((p) => p.startDate.compareTo(todayKey) > 0)
-          .toList()
-        ..sort((a, b) => a.startDate.compareTo(b.startDate));
+      final upcoming =
+          allPeriods.where((p) => p.startDate.compareTo(todayKey) > 0).toList()
+            ..sort((a, b) => a.startDate.compareTo(b.startDate));
       if (upcoming.isNotEmpty) return upcoming.first.id;
       return allPeriods.isEmpty ? '' : allPeriods.first.id;
     }
 
-    final effectivePeriodId = _selectedPeriodId != null &&
+    final effectivePeriodId =
+        _selectedPeriodId != null &&
             allPeriods.any((p) => p.id == _selectedPeriodId)
         ? _selectedPeriodId!
         : (allPeriods.isEmpty ? '' : defaultPeriodId());
@@ -279,8 +382,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     } else {
       subtitle = s.groupFixedInfo;
     }
-    final fullSubtitle =
-        archived ? '$subtitle, ${s.groupArchivedInfo}' : subtitle;
+    final fullSubtitle = archived
+        ? '$subtitle, ${s.groupArchivedInfo}'
+        : subtitle;
 
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -393,8 +497,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   AppCard(
                     child: Row(
                       children: [
-                        const Icon(Icons.date_range_outlined,
-                            color: AppColors.muted),
+                        const Icon(
+                          Icons.date_range_outlined,
+                          color: AppColors.muted,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -421,20 +527,15 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             padding: const EdgeInsets.only(right: 8, bottom: 4),
                             child: HumSelectPill(
                               label: period.isTransition
-                                  ? '${s.periodTransitionLabel}: ${formatPeriodLabel(
-                                      period.startDate,
-                                      period.endDate,
-                                      locale,
-                                    )}'
+                                  ? '${s.periodTransitionLabel}: ${formatPeriodLabel(period.startDate, period.endDate, locale)}'
                                   : formatPeriodLabel(
                                       period.startDate,
                                       period.endDate,
                                       locale,
                                     ),
                               selected: period.id == effectivePeriodId,
-                              onTap: () => setState(
-                                () => _selectedPeriodId = period.id,
-                              ),
+                              onTap: () =>
+                                  setState(() => _selectedPeriodId = period.id),
                               dense: true,
                             ),
                           ),
@@ -454,7 +555,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       ),
                     ),
                   const SizedBox(height: 10),
-                  if (selectedPeriod != null)
+                  if (selectedPeriod != null) ...[
                     _PeriodSummaryCard(
                       period: selectedPeriod,
                       isMonthly: group.scheduleType == scheduleMonthly,
@@ -463,7 +564,27 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       archived: archived,
                       onEdit: () => _editPeriod(group!, selectedPeriod!),
                       onChangeCycle: () => _changeCycle(group!),
+                      onShowRecap:
+                          selectedPeriod.endDate.compareTo(todayKey) < 0
+                          ? () => showPeriodRecapSheet(
+                              context,
+                              group: group!,
+                              period: selectedPeriod!,
+                              allPeriods: allPeriods,
+                              entries: entries,
+                              today: today,
+                            )
+                          : null,
                     ),
+                    if (currentForecast != null &&
+                        selectedPeriod.id == currentForecast.periodId) ...[
+                      const SizedBox(height: 10),
+                      _ForecastCard(
+                        forecast: currentForecast,
+                        safe: currentSafe,
+                      ),
+                    ],
+                  ],
                 ],
                 const SizedBox(height: 20),
                 SectionHeader(
@@ -506,8 +627,14 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             debtStatus: debtStatuses[periodEntries[i].id],
                             attachments:
                                 attachmentsByEntry[periodEntries[i].id] ??
-                                    const [],
+                                const [],
                             onTap: () => _editEntry(periodEntries[i]),
+                            onRepeat:
+                                !archived &&
+                                    (periodEntries[i].kind == 'expense' ||
+                                        periodEntries[i].kind == 'income')
+                                ? () => _repeatEntry(periodEntries[i])
+                                : null,
                           ),
                         ],
                       ],
@@ -530,6 +657,7 @@ class _PeriodSummaryCard extends StatelessWidget {
   final bool archived;
   final VoidCallback onEdit;
   final VoidCallback onChangeCycle;
+  final VoidCallback? onShowRecap;
 
   const _PeriodSummaryCard({
     required this.period,
@@ -539,11 +667,13 @@ class _PeriodSummaryCard extends StatelessWidget {
     required this.archived,
     required this.onEdit,
     required this.onChangeCycle,
+    this.onShowRecap,
   });
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final g = context.gS;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final active = keyInRange(todayKey, period.startDate, period.endDate);
@@ -551,22 +681,24 @@ class _PeriodSummaryCard extends StatelessWidget {
     final budget = period.budgetAmount;
     final budgeted = budget != null && budget > 0;
     final ratio = budgeted ? spent / budget : 0.0;
-    final daysLeft = active ? remainingDaysInPeriod(period.endDate, todayKey) : 0;
+    final daysLeft = active
+        ? remainingDaysInPeriod(period.endDate, todayKey)
+        : 0;
     final statusLabel = active
         ? s.groupActive
         : upcoming
-            ? s.groupUpcoming
-            : s.groupCompleted;
+        ? s.groupUpcoming
+        : s.groupCompleted;
     final statusFg = active
         ? AppColors.paper
         : upcoming
-            ? AppColors.blue
-            : AppColors.muted;
+        ? AppColors.blue
+        : AppColors.muted;
     final statusBg = active
         ? AppColors.ink
         : upcoming
-            ? AppColors.sugar
-            : AppColors.paper2;
+        ? AppColors.sugar
+        : AppColors.paper2;
 
     String? perDay;
     if (active && budgeted && spent < budget && daysLeft > 0) {
@@ -579,8 +711,9 @@ class _PeriodSummaryCard extends StatelessWidget {
         ? (overBudget ? AppColors.danger : AppColors.ink)
         : budgetStatusColor(ratio);
 
-    Widget linkButton(String label, VoidCallback onTap) {
+    Widget linkButton(String label, VoidCallback onTap, {Key? key}) {
       return TextButton(
+        key: key,
         onPressed: onTap,
         style: TextButton.styleFrom(
           foregroundColor: linkColor,
@@ -683,8 +816,9 @@ class _PeriodSummaryCard extends StatelessWidget {
                 ratio: ratio,
                 height: 10,
                 color: active ? AppColors.ink : null,
-                trackColor:
-                    active ? AppColors.card.withAlpha(170) : AppColors.paper3,
+                trackColor: active
+                    ? AppColors.card.withAlpha(170)
+                    : AppColors.paper3,
               ),
               const SizedBox(height: 8),
               Row(
@@ -717,14 +851,22 @@ class _PeriodSummaryCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (!archived) ...[
+              if (!archived || onShowRecap != null) ...[
                 const SizedBox(height: 6),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
                     alignment: WrapAlignment.end,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    children: actionLinks(),
+                    children: [
+                      ...actionLinks(),
+                      if (onShowRecap != null)
+                        linkButton(
+                          g.periodRecapAction,
+                          onShowRecap!,
+                          key: Key('period_recap_${period.id}'),
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -737,14 +879,21 @@ class _PeriodSummaryCard extends StatelessWidget {
                     background: active ? AppColors.card : AppColors.paper2,
                   ),
                   const Spacer(),
-                  if (!archived)
+                  if (!archived || onShowRecap != null)
                     Flexible(
                       child: Wrap(
                         alignment: WrapAlignment.end,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           ...actionLinks(),
-                          linkButton(s.groupDetailNoBudgetCta, onEdit),
+                          if (!archived)
+                            linkButton(s.groupDetailNoBudgetCta, onEdit),
+                          if (onShowRecap != null)
+                            linkButton(
+                              g.periodRecapAction,
+                              onShowRecap!,
+                              key: Key('period_recap_${period.id}'),
+                            ),
                         ],
                       ),
                     ),
@@ -757,12 +906,148 @@ class _PeriodSummaryCard extends StatelessWidget {
   }
 }
 
+class _ForecastCard extends StatelessWidget {
+  final PeriodForecast forecast;
+  final GroupSafeToSpend? safe;
+
+  const _ForecastCard({required this.forecast, this.safe});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.gS;
+    final s = context.s;
+    final theme = Theme.of(context);
+    final locale = context.localeCode;
+    final overBy = forecast.projectedRemaining < 0
+        ? -forecast.projectedRemaining
+        : 0;
+
+    final String statusLabel;
+    final Color statusFg;
+    final Color statusBg;
+    if (forecast.overspentNow) {
+      statusLabel = g.forecastStatusOverNow;
+      statusFg = AppColors.danger;
+      statusBg = AppColors.dangerSoft;
+    } else if (forecast.onTrack) {
+      statusLabel = g.forecastStatusOnTrack;
+      statusFg = AppColors.mintDeep;
+      statusBg = AppColors.mintSoft;
+    } else {
+      statusLabel = g.forecastStatusTight;
+      statusFg = AppColors.amberInk;
+      statusBg = AppColors.sandSoft;
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.sugar,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.insights_rounded,
+                  size: 18,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(g.forecastTitle, style: theme.textTheme.titleSmall),
+              ),
+              const SizedBox(width: 8),
+              Pill(
+                label: statusLabel,
+                foreground: statusFg,
+                background: statusBg,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (forecast.spent == 0)
+            Text(
+              g.forecastNoSpend,
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.ink2),
+            )
+          else ...[
+            Text(
+              g.forecastProjected(formatRupiah(forecast.projectedSpend)),
+              style: theme.textTheme.titleSmall,
+            ),
+            if (overBy > 0) ...[
+              const SizedBox(height: 2),
+              Text(
+                g.forecastOverBy(formatRupiah(overBy)),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.amberInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (forecast.runsOutOn != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                g.forecastRunsOut(formatDate(forecast.runsOutOn!, locale)),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.amberInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+          if (safe != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (safe!.overspent)
+                  Text(
+                    g.safeOverspent,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.amberInk,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else
+                  Text(
+                    g.safePerDay(formatRupiah(safe!.dailyAmount)),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.mintDeep,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (!safe!.overspent)
+                  Text(
+                    s.groupDaysLeft(safe!.daysLeft),
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _EntryRow extends StatelessWidget {
   final LedgerEntry entry;
   final String locale;
   final ExpenseDebtStatus? debtStatus;
   final List<AttachmentInfo> attachments;
   final VoidCallback onTap;
+  final VoidCallback? onRepeat;
 
   const _EntryRow({
     required this.entry,
@@ -770,11 +1055,13 @@ class _EntryRow extends StatelessWidget {
     required this.onTap,
     this.debtStatus,
     this.attachments = const [],
+    this.onRepeat,
   });
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final g = context.gS;
     final theme = Theme.of(context);
     final date = parseDateKey(entry.occurredOn);
     final note = entry.note.trim();
@@ -874,12 +1161,42 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              '-${formatRupiah(entry.amount)}',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: AppColors.ink,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '-${formatRupiah(entry.amount)}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+                if (onRepeat != null) ...[
+                  const SizedBox(height: 2),
+                  TextButton.icon(
+                    key: Key('entry_repeat_${entry.id}'),
+                    onPressed: onRepeat,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.blue,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontFamily: 'Chillax',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        height: 1.1,
+                      ),
+                    ),
+                    icon: const Icon(Icons.replay_rounded, size: 14),
+                    label: Text(g.entryRepeatAction),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

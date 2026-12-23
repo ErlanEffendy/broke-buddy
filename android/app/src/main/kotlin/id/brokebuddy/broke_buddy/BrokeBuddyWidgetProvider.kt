@@ -14,12 +14,15 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
- * Home-screen quick add widget. Keeps pending state (kind/group/amount) in
- * SharedPreferences, updates all RemoteViews immediately on tap, and saves
- * through the cached headless Flutter engine (LedgerService) on "Catat".
+ * Home-screen quick add widget. Keeps pending state (kind/group/amount and an
+ * optional pinned template), the cached safe-to-spend amount and localized
+ * labels in SharedPreferences, updates all RemoteViews immediately on tap, and
+ * saves through the cached headless Flutter engine (LedgerService) on "Catat".
  */
 class BrokeBuddyWidgetProvider : AppWidgetProvider() {
 
@@ -32,6 +35,10 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
         private const val KEY_GROUPS = "groups"
         private const val KEY_LABELS = "labels"
         private const val KEY_PENDING_CHANGES = "pending_changes"
+        private const val KEY_SAFE_TODAY = "safe_today"
+        private const val KEY_SAFE_DATE = "safe_date"
+        private const val KEY_TEMPLATES = "templates"
+        private const val KEY_TEMPLATE_ID = "template_id"
 
         private const val ACTION_PREFIX = "id.brokebuddy.broke_buddy.widget."
         private const val ACTION_TOGGLE_TYPE = "${ACTION_PREFIX}TOGGLE_TYPE"
@@ -40,15 +47,21 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
         private const val ACTION_ADD = "${ACTION_PREFIX}ADD"
         private const val ACTION_RESET = "${ACTION_PREFIX}RESET"
         private const val ACTION_SAVE = "${ACTION_PREFIX}SAVE"
+        private const val ACTION_TEMPLATE = "${ACTION_PREFIX}TEMPLATE"
         private const val EXTRA_AMOUNT = "amount"
 
         private const val MAX_AMOUNT = 999_999_999_999L
+        private const val MAX_TEMPLATES = 2
         private val INCREMENTS = intArrayOf(1000, 5000, 10000, 50000)
         private val INCREMENT_IDS = intArrayOf(
             R.id.widget_add_1k,
             R.id.widget_add_5k,
             R.id.widget_add_10k,
             R.id.widget_add_50k,
+        )
+        private val TEMPLATE_IDS = intArrayOf(
+            R.id.widget_template_1,
+            R.id.widget_template_2,
         )
 
         private const val REQ_TOGGLE = 1
@@ -58,12 +71,16 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
         private const val REQ_SAVE = 5
         private const val REQ_ADD_BASE = 10
         private const val REQ_OPEN_APP = 20
+        private const val REQ_TEMPLATE_BASE = 30
 
         /** Called from MainActivity's Flutter method channel. */
         fun storeSyncedData(
             context: Context,
             groups: List<Map<String, String>>,
             labels: Map<String, String>,
+            safeToday: Long?,
+            safeDateKey: String?,
+            templates: List<Map<String, Any?>>,
         ) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val groupsJson = JSONArray()
@@ -77,9 +94,31 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             for ((key, value) in labels) {
                 labelsJson.put(key, value)
             }
+            val templatesJson = JSONArray()
+            for (template in templates) {
+                val id = template["id"] as? String ?: ""
+                if (id.isEmpty()) continue
+                val obj = JSONObject()
+                obj.put("id", id)
+                obj.put("label", template["label"] as? String ?: "")
+                obj.put("kind", (template["kind"] as? String) ?: "expense")
+                obj.put("amount", (template["amount"] as? Number)?.toLong() ?: 0L)
+                val groupId = template["groupId"] as? String
+                if (groupId.isNullOrEmpty()) {
+                    obj.put("groupId", JSONObject.NULL)
+                } else {
+                    obj.put("groupId", groupId)
+                }
+                obj.put("note", template["note"] as? String ?: "")
+                templatesJson.put(obj)
+            }
             val editor = prefs.edit()
             editor.putString(KEY_GROUPS, groupsJson.toString())
             editor.putString(KEY_LABELS, labelsJson.toString())
+            editor.putLong(KEY_SAFE_TODAY, safeToday ?: -1L)
+            editor.putString(KEY_SAFE_DATE, safeDateKey ?: "")
+            editor.putString(KEY_TEMPLATES, templatesJson.toString())
+
             val selected = prefs.getString(KEY_GROUP_ID, null)
             val stillExists = groups.any { it["id"] == selected }
             if (!stillExists) {
@@ -92,6 +131,34 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             }
             if (!prefs.contains(KEY_KIND)) {
                 editor.putString(KEY_KIND, "expense")
+            }
+
+            val selectedTemplateId = prefs.getString(KEY_TEMPLATE_ID, "") ?: ""
+            if (selectedTemplateId.isNotEmpty()) {
+                val selectedTemplate = templates.firstOrNull {
+                    (it["id"] as? String) == selectedTemplateId
+                }
+                if (selectedTemplate == null) {
+                    // The chosen template was unpinned or became unusable.
+                    editor.putString(KEY_TEMPLATE_ID, "")
+                    editor.putLong(KEY_AMOUNT, 0L)
+                    editor.putString(KEY_KIND, "expense")
+                    editor.putString(KEY_STATUS, "")
+                } else {
+                    // Keep the displayed pending amount/kind in step with edits.
+                    val kind = (selectedTemplate["kind"] as? String)
+                        ?.takeIf { it == "income" } ?: "expense"
+                    val amount = (selectedTemplate["amount"] as? Number)
+                        ?.toLong() ?: 0L
+                    editor.putString(KEY_KIND, kind)
+                    editor.putLong(KEY_AMOUNT, amount.coerceAtMost(MAX_AMOUNT))
+                    if (kind == "expense") {
+                        val groupId = selectedTemplate["groupId"] as? String
+                        if (!groupId.isNullOrEmpty()) {
+                            editor.putString(KEY_GROUP_ID, groupId)
+                        }
+                    }
+                }
             }
             editor.apply()
             updateAll(context)
@@ -143,6 +210,31 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_header, openAppIntent(context))
 
+            val safeToday = prefs.getLong(KEY_SAFE_TODAY, -1L)
+            val safeDateKey = prefs.getString(KEY_SAFE_DATE, "") ?: ""
+            val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            if (safeDateKey == todayKey) {
+                if (safeToday >= 0L) {
+                    views.setViewVisibility(R.id.widget_safe, View.VISIBLE)
+                    views.setTextViewText(
+                        R.id.widget_safe,
+                        label(prefs, "safeToday", "Sisa hari ini") +
+                            " Rp" + formatNumber(safeToday),
+                    )
+                } else {
+                    // Synced today but no active group has a budget.
+                    views.setViewVisibility(R.id.widget_safe, View.GONE)
+                }
+            } else if (safeToday >= 0L && safeDateKey.isNotEmpty()) {
+                views.setViewVisibility(R.id.widget_safe, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_safe,
+                    label(prefs, "safeStale", "Buka aplikasi untuk update"),
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_safe, View.GONE)
+            }
+
             if (isExpense) {
                 views.setViewVisibility(R.id.widget_group_row, View.VISIBLE)
                 val selected = selectedGroup(prefs, groups)
@@ -164,6 +256,46 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             }
 
             views.setTextViewText(R.id.widget_amount, "Rp" + formatNumber(amount))
+
+            val templates = readTemplates(prefs)
+            val selectedTemplateId = prefs.getString(KEY_TEMPLATE_ID, "") ?: ""
+            if (templates.isEmpty()) {
+                views.setViewVisibility(R.id.widget_template_row, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_template_row, View.VISIBLE)
+                for (index in TEMPLATE_IDS.indices) {
+                    val viewId = TEMPLATE_IDS[index]
+                    val template = templates.getOrNull(index)
+                    if (template == null) {
+                        views.setViewVisibility(viewId, View.GONE)
+                    } else {
+                        val templateId = template.optString("id")
+                        views.setViewVisibility(viewId, View.VISIBLE)
+                        views.setTextViewText(viewId, template.optString("label"))
+                        views.setInt(
+                            viewId,
+                            "setBackgroundResource",
+                            if (selectedTemplateId.isNotEmpty() &&
+                                templateId == selectedTemplateId
+                            ) {
+                                R.drawable.widget_button_selected
+                            } else {
+                                R.drawable.widget_button
+                            },
+                        )
+                        views.setOnClickPendingIntent(
+                            viewId,
+                            actionIntent(
+                                context,
+                                ACTION_TEMPLATE,
+                                REQ_TEMPLATE_BASE + index,
+                                index,
+                            ),
+                        )
+                    }
+                }
+            }
+
             for (index in INCREMENTS.indices) {
                 views.setOnClickPendingIntent(
                     INCREMENT_IDS[index],
@@ -242,6 +374,36 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             return result
         }
 
+        private fun readTemplates(prefs: SharedPreferences): List<JSONObject> {
+            val raw = prefs.getString(KEY_TEMPLATES, "[]") ?: "[]"
+            val result = mutableListOf<JSONObject>()
+            try {
+                val array = JSONArray(raw)
+                for (i in 0 until array.length()) {
+                    if (result.size >= MAX_TEMPLATES) break
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id")
+                    val label = obj.optString("label")
+                    val kind = obj.optString("kind")
+                    val amount = obj.optLong("amount", 0L)
+                    if (id.isEmpty() || label.isEmpty()) continue
+                    if (kind != "expense" && kind != "income") continue
+                    if (amount <= 0L) continue
+                    result.add(obj)
+                }
+            } catch (_: Throwable) {
+                // Ignore malformed cached data.
+            }
+            return result
+        }
+
+        private fun templateGroupId(template: JSONObject): String? {
+            val raw = template.opt("groupId")
+            if (raw == null || raw == JSONObject.NULL) return null
+            val value = raw.toString()
+            return value.takeIf { it.isNotEmpty() }
+        }
+
         private fun selectedGroup(
             prefs: SharedPreferences,
             groups: List<JSONObject>,
@@ -280,6 +442,45 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             editor.apply()
             updateAll(context)
         }
+
+        private fun selectTemplate(
+            context: Context,
+            prefs: SharedPreferences,
+            intent: Intent,
+        ) {
+            val templates = readTemplates(prefs)
+            if (templates.isEmpty()) return
+            val index = intent.getIntExtra(EXTRA_AMOUNT, -1)
+            val template = templates.getOrNull(index) ?: return
+            val id = template.optString("id")
+            if (id.isEmpty()) return
+            val kind = template.optString("kind").takeIf { it == "income" } ?: "expense"
+            val amount = template.optLong("amount", 0L).coerceAtMost(MAX_AMOUNT)
+            val groupId = templateGroupId(template)
+            val editor = prefs.edit()
+                .putString(KEY_TEMPLATE_ID, id)
+                .putString(KEY_KIND, kind)
+                .putLong(KEY_AMOUNT, amount)
+                .putString(
+                    KEY_STATUS,
+                    label(prefs, "templateReady", "Template siap. Tekan Catat."),
+                )
+            if (kind == "expense" && !groupId.isNullOrEmpty()) {
+                editor.putString(KEY_GROUP_ID, groupId)
+            } else {
+                editor.remove(KEY_GROUP_ID)
+            }
+            editor.apply()
+            updateAll(context)
+        }
+
+        private fun isTemplateUnavailable(error: String): Boolean {
+            return error == "templateNotFound" ||
+                error == "invalidTemplate" ||
+                error == "groupArchived" ||
+                error == "groupNotFound" ||
+                error == "invalidDraft"
+        }
     }
 
     override fun onUpdate(
@@ -301,7 +502,9 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
             ACTION_TOGGLE_TYPE -> {
                 val kind = prefs.getString(KEY_KIND, "expense") ?: "expense"
                 val nextKind = if (kind == "income") "expense" else "income"
-                val editor = prefs.edit().putString(KEY_KIND, nextKind)
+                val editor = prefs.edit()
+                    .putString(KEY_KIND, nextKind)
+                    .putString(KEY_TEMPLATE_ID, "")
                 clearStatusAndUpdate(context, editor)
             }
             ACTION_GROUP_PREV -> cycleGroup(context, -1)
@@ -310,13 +513,18 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
                 val extra = intent.getIntExtra(EXTRA_AMOUNT, 0).toLong()
                 val current = prefs.getLong(KEY_AMOUNT, 0L)
                 val next = (current + extra).coerceAtMost(MAX_AMOUNT)
-                val editor = prefs.edit().putLong(KEY_AMOUNT, next)
+                val editor = prefs.edit()
+                    .putLong(KEY_AMOUNT, next)
+                    .putString(KEY_TEMPLATE_ID, "")
                 clearStatusAndUpdate(context, editor)
             }
             ACTION_RESET -> {
-                val editor = prefs.edit().putLong(KEY_AMOUNT, 0L)
+                val editor = prefs.edit()
+                    .putLong(KEY_AMOUNT, 0L)
+                    .putString(KEY_TEMPLATE_ID, "")
                 clearStatusAndUpdate(context, editor)
             }
+            ACTION_TEMPLATE -> selectTemplate(context, prefs, intent)
             ACTION_SAVE -> saveFromWidget(context, goAsync())
         }
     }
@@ -333,7 +541,9 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
         if (index < 0) index = 0
         val nextIndex = (index + delta + groups.size) % groups.size
         val nextId = groups[nextIndex].optString("id")
-        val editor = prefs.edit().putString(KEY_GROUP_ID, nextId)
+        val editor = prefs.edit()
+            .putString(KEY_GROUP_ID, nextId)
+            .putString(KEY_TEMPLATE_ID, "")
         clearStatusAndUpdate(context, editor)
     }
 
@@ -346,42 +556,80 @@ class BrokeBuddyWidgetProvider : AppWidgetProvider() {
         val groups = readGroups(prefs)
         val kind = prefs.getString(KEY_KIND, "expense") ?: "expense"
         val amount = prefs.getLong(KEY_AMOUNT, 0L)
+        val selectedTemplateId = prefs.getString(KEY_TEMPLATE_ID, "") ?: ""
+        val usingTemplate = selectedTemplateId.isNotEmpty()
         val selected = selectedGroup(prefs, groups)
         val selectedId = selected?.optString("id")
 
-        if (amount <= 0L) {
-            setStatusAndUpdate(appContext, label(prefs, "noAmount", "Isi nominal dulu"))
-            pendingResult.finish()
-            return
-        }
-        if (kind != "income" && (groups.isEmpty() || selectedId.isNullOrEmpty())) {
-            val message = if (groups.isEmpty()) {
-                label(prefs, "openApp", "Buka aplikasi dulu")
-            } else {
-                label(prefs, "noGroups", "Belum ada grup")
+        if (!usingTemplate) {
+            if (amount <= 0L) {
+                setStatusAndUpdate(appContext, label(prefs, "noAmount", "Isi nominal dulu"))
+                pendingResult.finish()
+                return
             }
-            setStatusAndUpdate(appContext, message)
-            pendingResult.finish()
-            return
+            if (kind != "income" && (groups.isEmpty() || selectedId.isNullOrEmpty())) {
+                val message = if (groups.isEmpty()) {
+                    label(prefs, "openApp", "Buka aplikasi dulu")
+                } else {
+                    label(prefs, "noGroups", "Belum ada grup")
+                }
+                setStatusAndUpdate(appContext, message)
+                pendingResult.finish()
+                return
+            }
         }
 
         setStatusAndUpdate(appContext, label(prefs, "saving", "Menyimpan…"))
-        val payload = mapOf<String, Any?>(
-            "dir" to appContext.filesDir.absolutePath,
-            "kind" to kind,
-            "groupId" to if (kind == "income") null else selectedId,
-            "amount" to amount,
-        )
+        val payload: Map<String, Any?> = if (usingTemplate) {
+            mapOf<String, Any?>(
+                "dir" to appContext.filesDir.absolutePath,
+                "templateId" to selectedTemplateId,
+                "kind" to kind,
+                "amount" to amount,
+            )
+        } else {
+            mapOf<String, Any?>(
+                "dir" to appContext.filesDir.absolutePath,
+                "kind" to kind,
+                "groupId" to if (kind == "income") null else selectedId,
+                "amount" to amount,
+            )
+        }
         WidgetSaveEngine.save(appContext, payload) { result ->
             val ok = result?.get("ok") == true
             val latestPrefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val editor = latestPrefs.edit()
             if (ok) {
                 editor.putLong(KEY_AMOUNT, 0L)
+                editor.putString(KEY_TEMPLATE_ID, "")
                 editor.putString(KEY_STATUS, label(latestPrefs, "saved", "Tersimpan"))
                 editor.putBoolean(KEY_PENDING_CHANGES, true)
+                if (result != null && result.containsKey("safeToday")) {
+                    val safeToday = result["safeToday"]
+                    if (safeToday is Number) {
+                        editor.putLong(KEY_SAFE_TODAY, safeToday.toLong())
+                        editor.putString(
+                            KEY_SAFE_DATE,
+                            result["safeDateKey"] as? String ?: "",
+                        )
+                    } else {
+                        editor.putLong(KEY_SAFE_TODAY, -1L)
+                        editor.putString(KEY_SAFE_DATE, "")
+                    }
+                }
             } else {
-                editor.putString(KEY_STATUS, label(latestPrefs, "failed", "Gagal"))
+                val error = result?.get("error") as? String ?: ""
+                if (usingTemplate && isTemplateUnavailable(error)) {
+                    editor.putString(
+                        KEY_STATUS,
+                        label(latestPrefs, "templateMissing", "Template tidak tersedia"),
+                    )
+                    editor.putLong(KEY_AMOUNT, 0L)
+                    editor.putString(KEY_TEMPLATE_ID, "")
+                    editor.putString(KEY_KIND, "expense")
+                } else {
+                    editor.putString(KEY_STATUS, label(latestPrefs, "failed", "Gagal"))
+                }
             }
             editor.apply()
             updateAll(appContext)

@@ -68,6 +68,10 @@ abstract class AppStrings {
   String get widgetNoAmountStatus;
   String get widgetOpenAppStatus;
   String get widgetNoGroupsStatus;
+  String get widgetSafeTodayLabel;
+  String get widgetSafeStaleLabel;
+  String get widgetTemplateReadyStatus;
+  String get widgetTemplateMissingStatus;
   String get chatExampleIncome;
   String get chatExampleBorrow;
   String get chatReceiptIncomeTitle;
@@ -456,6 +460,14 @@ class IdStrings extends AppStrings {
   @override
   String get widgetNoGroupsStatus => 'Belum ada grup';
   @override
+  String get widgetSafeTodayLabel => 'Sisa hari ini';
+  @override
+  String get widgetSafeStaleLabel => 'Buka aplikasi untuk update';
+  @override
+  String get widgetTemplateReadyStatus => 'Template siap. Tekan Catat.';
+  @override
+  String get widgetTemplateMissingStatus => 'Template tidak tersedia';
+  @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm nasi padang';
   @override
   String get chatExampleIncome => '+500rb uang bulanan';
@@ -583,6 +595,10 @@ class IdStrings extends AppStrings {
         'linkedDebtPaid' =>
           'Pengeluaran ini terhubung ke utang yang sudah punya pembayaran. Hapus pembayaran utangnya dulu.',
         'entryNotFound' => 'Catatan tidak ditemukan.',
+        'entryNotDeleted' => 'Catatan ini tidak ada di tempat sampah.',
+        'groupArchived' => 'Grup sudah diarsipkan. Pulihkan dulu grupnya.',
+        'periodMissing' =>
+          'Tidak ada periode untuk tanggal catatan ini. Buat periodenya dulu.',
         'typeChangeUnsupported' => 'Jenis catatan tidak bisa diubah saat edit.',
         'invalidDraft' => 'Data belum lengkap. Periksa kembali.',
         'attachmentTooLarge' =>
@@ -1185,6 +1201,14 @@ class EnStrings extends AppStrings {
   @override
   String get widgetNoGroupsStatus => 'No groups yet';
   @override
+  String get widgetSafeTodayLabel => 'Safe today';
+  @override
+  String get widgetSafeStaleLabel => 'Open app to refresh';
+  @override
+  String get widgetTemplateReadyStatus => 'Template ready. Tap Save.';
+  @override
+  String get widgetTemplateMissingStatus => 'Template unavailable';
+  @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm lunch';
   @override
   String get chatExampleIncome => '+500rb monthly allowance';
@@ -1312,6 +1336,10 @@ class EnStrings extends AppStrings {
         'linkedDebtPaid' =>
           'This expense is linked to a debt that already has payments. Remove those payments first.',
         'entryNotFound' => 'Entry not found.',
+        'entryNotDeleted' => 'This entry is not in Trash.',
+        'groupArchived' => 'This group is archived. Restore the group first.',
+        'periodMissing' =>
+          'No period covers this entry date. Create the period first.',
         'typeChangeUnsupported' => 'Entry type cannot be changed while editing.',
         'invalidDraft' => 'Some data is missing. Please check again.',
         'attachmentTooLarge' =>

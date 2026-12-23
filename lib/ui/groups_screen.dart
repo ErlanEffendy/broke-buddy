@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
+import '../domain/insights.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_goals.dart';
 import '../state/providers.dart';
+import 'goals_widgets.dart';
 import 'group_detail_screen.dart';
 import 'group_form_sheet.dart';
 import 'hum.dart';
@@ -24,6 +27,7 @@ class _GroupDisplay {
   final int spent;
   final int daysLeft;
   final _GroupPhase phase;
+  final GroupSafeToSpend? safe;
 
   const _GroupDisplay({
     required this.group,
@@ -33,6 +37,7 @@ class _GroupDisplay {
     required this.spent,
     required this.daysLeft,
     required this.phase,
+    required this.safe,
   });
 
   int get budget => currentPeriod?.budgetAmount ?? 0;
@@ -72,9 +77,9 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
 
   @override
@@ -88,22 +93,37 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     final periods = periodsAsync.valueOrNull ?? const <GroupPeriod>[];
     final entries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
     final service = ref.watch(ledgerServiceProvider);
-    final todayKey = dateKey(service.now);
+    final now = service.now;
+    final todayKey = dateKey(now);
 
-    final loading = (groupsAsync.isLoading && groups.isEmpty) ||
+    final loading =
+        (groupsAsync.isLoading && groups.isEmpty) ||
         (periodsAsync.isLoading && periods.isEmpty && groups.isNotEmpty);
 
     final activeGroups = groups.where((g) => g.archivedAt == null).toList();
     final archivedGroups = groups.where((g) => g.archivedAt != null).toList();
+    final safeByGroup = {
+      for (final row in computeSafeToSpend(
+        groups: activeGroups,
+        periods: periods,
+        entries: entries,
+        today: now,
+      ).groups)
+        row.groupId: row,
+    };
     final displays = [
       for (final group in activeGroups)
-        _displayFor(group, periods, entries, todayKey),
+        _displayFor(group, periods, entries, todayKey, safeByGroup[group.id]),
     ];
-    final active = displays.where((d) => d.phase == _GroupPhase.active).toList();
-    final upcoming =
-        displays.where((d) => d.phase == _GroupPhase.upcoming).toList();
-    final completed =
-        displays.where((d) => d.phase == _GroupPhase.completed).toList();
+    final active = displays
+        .where((d) => d.phase == _GroupPhase.active)
+        .toList();
+    final upcoming = displays
+        .where((d) => d.phase == _GroupPhase.upcoming)
+        .toList();
+    final completed = displays
+        .where((d) => d.phase == _GroupPhase.completed)
+        .toList();
     // Newest groups were assigned the highest sortOrder and appear on top.
     int byDisplayOrder(_GroupDisplay a, _GroupDisplay b) =>
         b.group.sortOrder.compareTo(a.group.sortOrder);
@@ -113,67 +133,15 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
     final children = <Widget>[];
     if (loading) {
-      children.add(const Padding(
-        padding: EdgeInsets.only(top: 120),
-        child: Center(child: CircularProgressIndicator()),
-      ));
-    } else if (activeGroups.isEmpty && archivedGroups.isEmpty) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 48),
-        child: EmptyState(
-          glyph: 'G',
-          field: AppColors.sugar,
-          title: s.groupEmptyTitle,
-          body: s.groupEmptyBody,
-          action: HumPressButton(
-            label: s.groupAdd,
-            icon: Icons.add_rounded,
-            onPressed: _openNewGroup,
-          ),
+      children.add(
+        const Padding(
+          padding: EdgeInsets.only(top: 120),
+          child: Center(child: CircularProgressIndicator()),
         ),
-      ));
-    } else {
-      if (active.isNotEmpty) {
-        children.add(SectionHeader(title: s.groupActive));
-        for (final display in active) {
-          children.add(Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _GroupCard(
-              display: display,
-              todayKey: todayKey,
-              onTap: () => _openDetail(display.group.id),
-            ),
-          ));
-        }
-      }
-      if (upcoming.isNotEmpty) {
-        children.add(SectionHeader(title: s.groupUpcoming));
-        for (final display in upcoming) {
-          children.add(Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _GroupCard(
-              display: display,
-              todayKey: todayKey,
-              onTap: () => _openDetail(display.group.id),
-            ),
-          ));
-        }
-      }
-      if (completed.isNotEmpty) {
-        children.add(SectionHeader(title: s.groupCompleted));
-        for (final display in completed) {
-          children.add(Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _GroupCard(
-              display: display,
-              todayKey: todayKey,
-              onTap: () => _openDetail(display.group.id),
-            ),
-          ));
-        }
-      }
-      if (active.isEmpty && upcoming.isEmpty && completed.isEmpty) {
-        children.add(Padding(
+      );
+    } else if (activeGroups.isEmpty && archivedGroups.isEmpty) {
+      children.add(
+        Padding(
           padding: const EdgeInsets.only(top: 48),
           child: EmptyState(
             glyph: 'G',
@@ -186,28 +154,99 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               onPressed: _openNewGroup,
             ),
           ),
-        ));
+        ),
+      );
+      children.add(const SizedBox(height: 8));
+      children.add(GoalsSection(showArchived: _showArchived));
+    } else {
+      if (active.isNotEmpty) {
+        children.add(SectionHeader(title: s.groupActive));
+        for (final display in active) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _GroupCard(
+                display: display,
+                todayKey: todayKey,
+                onTap: () => _openDetail(display.group.id),
+              ),
+            ),
+          );
+        }
+      }
+      children.add(GoalsSection(showArchived: _showArchived));
+      if (upcoming.isNotEmpty) {
+        children.add(SectionHeader(title: s.groupUpcoming));
+        for (final display in upcoming) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _GroupCard(
+                display: display,
+                todayKey: todayKey,
+                onTap: () => _openDetail(display.group.id),
+              ),
+            ),
+          );
+        }
+      }
+      if (completed.isNotEmpty) {
+        children.add(SectionHeader(title: s.groupCompleted));
+        for (final display in completed) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _GroupCard(
+                display: display,
+                todayKey: todayKey,
+                onTap: () => _openDetail(display.group.id),
+              ),
+            ),
+          );
+        }
+      }
+      if (active.isEmpty && upcoming.isEmpty && completed.isEmpty) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 48),
+            child: EmptyState(
+              glyph: 'G',
+              field: AppColors.sugar,
+              title: s.groupEmptyTitle,
+              body: s.groupEmptyBody,
+              action: HumPressButton(
+                label: s.groupAdd,
+                icon: Icons.add_rounded,
+                onPressed: _openNewGroup,
+              ),
+            ),
+          ),
+        );
       }
       if (_showArchived) {
         children.add(SectionHeader(title: s.groupArchived));
         if (archivedGroups.isEmpty) {
-          children.add(Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              s.groupArchivedEmpty,
-              style: Theme.of(context).textTheme.bodySmall,
+          children.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                s.groupArchivedEmpty,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-          ));
+          );
         } else {
           for (final group in archivedGroups) {
-            children.add(Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _ArchivedGroupCard(
-                group: group,
-                onTap: () => _openDetail(group.id),
-                onRestore: () => _restoreGroup(group),
+            children.add(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ArchivedGroupCard(
+                  group: group,
+                  onTap: () => _openDetail(group.id),
+                  onRestore: () => _restoreGroup(group),
+                ),
               ),
-            ));
+            );
           }
         }
       }
@@ -272,6 +311,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     List<GroupPeriod> allPeriods,
     List<LedgerEntry> entries,
     String todayKey,
+    GroupSafeToSpend? safe,
   ) {
     final periods = allPeriods.where((p) => p.groupId == group.id).toList()
       ..sort((a, b) => a.startDate.compareTo(b.startDate));
@@ -317,6 +357,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       spent: spent,
       daysLeft: daysLeft,
       phase: phase,
+      safe: safe,
     );
   }
 }
@@ -351,7 +392,11 @@ class _GroupCard extends StatelessWidget {
         daysLeftLabel = s.groupDaysLeft(display.daysLeft);
       }
     } else if (display.phase == _GroupPhase.upcoming && upcoming != null) {
-      periodLine = formatPeriodLabel(upcoming.startDate, upcoming.endDate, locale);
+      periodLine = formatPeriodLabel(
+        upcoming.startDate,
+        upcoming.endDate,
+        locale,
+      );
     } else if (display.phase == _GroupPhase.active && period == null) {
       periodLine = s.loading;
     } else if (display.periods.isNotEmpty) {
@@ -496,6 +541,39 @@ class _GroupCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (display.safe != null) ...[
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (display.safe!.overspent)
+                      Text(
+                        context.gS.safeOverspent,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.amberInk,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    else ...[
+                      Text(
+                        context.gS.safePerDay(
+                          formatRupiah(display.safe!.dailyAmount),
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.mintDeep,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        s.groupDaysLeft(display.safe!.daysLeft),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
             ],
           ],
           if (display.phase == _GroupPhase.upcoming && upcoming != null) ...[

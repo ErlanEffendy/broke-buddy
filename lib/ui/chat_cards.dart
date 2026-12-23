@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,9 +8,12 @@ import '../data/database.dart';
 import '../data/ledger_service.dart';
 import '../domain/chat_payload.dart';
 import '../domain/models.dart';
+import '../domain/recurring_payload.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_templates.dart';
 import '../state/providers.dart';
 import 'attachment_view.dart';
+import 'debt_plan_widgets.dart';
 import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
 import 'hum.dart';
@@ -694,6 +699,7 @@ bool _receiptItemDeleted({
   required Set<String> deletedEntryIds,
   required List<LedgerEntry> deletedEntries,
 }) {
+  if (item.deletedAt != null) return true;
   if (item.entryId != null) return deletedEntryIds.contains(item.entryId);
   // Legacy receipts saved before entryId existed: match the deleted entry by
   // the chat message it came from plus its snapshot fields.
@@ -819,6 +825,13 @@ class _ReceiptRow extends StatelessWidget {
         paid: 0,
       );
     }
+    final status = liveStatus;
+    final settleStatus = !deleted &&
+            status != null &&
+            status.debtId.isNotEmpty &&
+            status.state != ExpenseDebtState.paid
+        ? status
+        : null;
 
     final amountColor = deleted
         ? AppColors.muted
@@ -878,6 +891,16 @@ class _ReceiptRow extends StatelessWidget {
                             vertical: 3,
                           ),
                         ),
+                      if (item.source == entrySourceRecurring)
+                        Pill(
+                          label: context.tS.sourceRecurringLabel,
+                          foreground: AppColors.mintDeep,
+                          background: AppColors.mintSoft,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                        ),
                       if (deleted)
                         Pill(
                           label: s.chatReceiptDeleted,
@@ -906,7 +929,19 @@ class _ReceiptRow extends StatelessWidget {
         ),
         if (linkedStatus != null) ...[
           const SizedBox(height: 8),
-          ExpenseDebtPills(status: linkedStatus, dense: true),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ExpenseDebtPills(status: linkedStatus, dense: true),
+              if (settleStatus != null)
+                _SettleRemainingButton(
+                  key: Key('receipt_settle_${item.entryId ?? ''}'),
+                  status: settleStatus,
+                ),
+            ],
+          ),
         ],
         if (item.attachments.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -950,6 +985,51 @@ class _ReceiptRow extends StatelessWidget {
                   color: AppColors.amberInk,
                   fontWeight: FontWeight.w600,
                 ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettleRemainingButton extends StatelessWidget {
+  final ExpenseDebtStatus status;
+  const _SettleRemainingButton({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final tS = context.tS;
+    final label = status.direction == DebtKeys.iOwe
+        ? tS.settleRemainingIOwe
+        : tS.settleRemainingOwedToMe;
+    return HumPressable(
+      onTap: () {
+        unawaited(showQuickSettleSheet(context, debtId: status.debtId));
+      },
+      fill: AppColors.pear,
+      edgeColor: AppColors.pearDeep,
+      borderRadius: BorderRadius.circular(999),
+      edgeHeight: 2.5,
+      grain: 0.8,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      semanticLabel: label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.payments_outlined,
+            size: 14,
+            color: AppColors.ink,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Chillax',
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
           ),
         ],
       ),

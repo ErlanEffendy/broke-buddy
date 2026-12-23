@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,13 +9,18 @@ import '../core/formatters.dart';
 import '../data/attachment_processor.dart';
 import '../data/attachment_store.dart';
 import '../data/database.dart';
+import '../data/template_service.dart';
+import '../domain/amount_expression.dart';
 import '../domain/models.dart';
 import '../domain/period_math.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_templates.dart';
 import '../state/providers.dart';
+import 'amount_field.dart';
 import 'attachment_view.dart';
 import 'expense_debt.dart';
 import 'hum.dart';
+import 'template_widgets.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -104,6 +108,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   late final TextEditingController _personController;
+  late final TextEditingController _templateLabelController;
   String? _debtDirection;
   List<AttachmentInfo> _attachments = const [];
   final Set<String> _pickedPaths = {};
@@ -112,6 +117,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   bool _submitted = false;
   List<DraftIssue> _issues = const [];
   bool _busy = false;
+  bool _saveAsTemplate = false;
+  bool _templateLabelEdited = false;
+  String? _templateLabelError;
+  String? _templateError;
 
   @override
   void initState() {
@@ -142,6 +151,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     _personController = TextEditingController(
       text: draft?.personName ?? widget.initialPersonName ?? '',
     );
+    _templateLabelController = TextEditingController();
   }
 
   @override
@@ -156,7 +166,48 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     _amountController.dispose();
     _noteController.dispose();
     _personController.dispose();
+    _templateLabelController.dispose();
     super.dispose();
+  }
+
+  bool get _canSaveAsTemplate =>
+      (_type.isExpense && _debtDirection == null) || _type.isIncome;
+
+  void _applyTemplate(EntryTemplate template) {
+    final type = entryTypeFromKey(template.kind);
+    if (type == null || type.isDebt) return;
+    final groups = ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    if (type.isExpense) {
+      final group = _findGroup(groups, template.groupId);
+      if (group == null || group.archivedAt != null) return;
+    }
+    setState(() {
+      _type = type;
+      _amountController.text = template.amount.toString();
+      _noteController.text = template.note;
+      _groupId = type.isExpense ? template.groupId : null;
+      _debtDirection = null;
+      _issues = const [];
+      _templateError = null;
+      _templateLabelError = null;
+      if (_saveAsTemplate &&
+          !_templateLabelEdited &&
+          _templateLabelController.text.trim().isEmpty) {
+        _templateLabelController.text = _noteController.text.trim();
+      }
+    });
+  }
+
+  void _toggleSaveAsTemplate(bool value) {
+    setState(() {
+      _saveAsTemplate = value;
+      _templateError = null;
+      _templateLabelError = null;
+      if (value && _templateLabelController.text.trim().isEmpty) {
+        _templateLabelController.text = _noteController.text.trim();
+        _templateLabelEdited = false;
+      }
+    });
   }
 
   Future<void> _pickAttachment({required bool imageOnly}) async {
@@ -251,8 +302,12 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
 
   Future<void> _submit({bool addAnother = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    final parsed = parseAmountInput(_amountController.text);
+    setState(() {
+      _busy = true;
+      _templateError = null;
+      _templateLabelError = null;
+    });
+    final parsed = evaluateAmountExpression(_amountController.text);
     final draft = _buildDraft(parsed ?? 0);
     final validated =
         await ref.read(ledgerServiceProvider).validateDraft(draft);
@@ -264,6 +319,59 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
       });
       return;
     }
+    if (_saveAsTemplate && _canSaveAsTemplate) {
+      final label = _templateLabelController.text.trim();
+      if (label.isEmpty) {
+        final message = context.tS.templateErrorMessage(
+          'templateLabelRequired',
+          null,
+          context.s.ledgerError('templateLabelRequired', null),
+        );
+        setState(() {
+          _busy = false;
+          _templateLabelError = message;
+          _templateError = message;
+        });
+        showAppSnack(context, message);
+        return;
+      }
+      try {
+        await TemplateService(
+          ref.read(databaseProvider),
+          ref.read(ledgerServiceProvider),
+        ).createTemplate(
+          label: label,
+          type: _type,
+          amount: parsed ?? 0,
+          groupId: _type.isExpense ? _groupId : null,
+          note: _noteController.text.trim(),
+          pin: false,
+        );
+      } on LedgerException catch (error) {
+        if (!mounted) return;
+        final message = context.tS.templateErrorMessage(
+          error.code,
+          error.detail,
+          context.s.ledgerError(error.code, error.detail),
+        );
+        setState(() {
+          _busy = false;
+          _templateError = message;
+        });
+        showAppSnack(context, message);
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        final message = context.s.genericError;
+        setState(() {
+          _busy = false;
+          _templateError = message;
+        });
+        showAppSnack(context, message);
+        return;
+      }
+    }
+    if (!mounted) return;
     setState(() => _busy = false);
     _submitted = true;
     Navigator.of(context).pop(
@@ -292,6 +400,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final tS = context.tS;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
@@ -304,7 +413,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     final debtLocked = existingStatus != null && existingStatus.paid > 0;
 
     final selectedGroup = _findGroup(groups, _groupId);
-    final amountPreview = parseAmountInput(_amountController.text);
+    final amountPreview = evaluateAmountExpression(_amountController.text);
 
     String? periodLine;
     bool periodMissing = false;
@@ -349,6 +458,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (widget.initialDraft == null &&
+                    !widget.debtOnly &&
+                    !widget.lockType)
+                  TemplatePickerRow(onSelected: _applyTemplate),
                 if (!widget.debtOnly) ...[
                   _FieldLabel(s.formTypeLabel),
                   const SizedBox(height: 8),
@@ -374,6 +487,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                           _type = type;
                           if (!type.isExpense) _debtDirection = null;
                           _issues = const [];
+                          _templateError = null;
+                          _templateLabelError = null;
                         });
                       },
                     ),
@@ -406,43 +521,19 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                 const SizedBox(height: 18),
                 _FieldLabel(s.formAmountLabel),
                 const SizedBox(height: 8),
-                TextField(
+                AmountExpressionField(
                   key: const Key('entry_amount'),
                   controller: _amountController,
                   enabled: !debtLocked,
                   autofocus: widget.initialDraft == null,
-                  keyboardType: TextInputType.numberWithOptions(decimal: false),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                  ],
-                  style: const TextStyle(
-                    fontFamily: 'Chillax',
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.5,
-                    color: AppColors.ink,
-                  ),
-                  decoration: InputDecoration(
-                    prefixText: 'Rp ',
-                    prefixStyle: const TextStyle(
-                      fontFamily: 'Chillax',
-                      fontSize: 21,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.muted,
-                    ),
-                    hintText: s.formAmountHint,
-                    hintStyle: const TextStyle(
-                      fontFamily: 'Chillax',
-                      fontSize: 22,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.muted,
-                    ),
-                  ),
+                  hint: tS.amountFieldHint,
                   onChanged: (_) => setState(() {
                     _issues = const [];
                   }),
                 ),
-                if (amountPreview != null && amountPreview > 0)
+                if (amountPreview != null &&
+                    amountPreview > 0 &&
+                    !amountExpressionHasOperator(_amountController.text))
                   Padding(
                     padding: const EdgeInsets.only(top: 8, left: 4),
                     child: Text(
@@ -659,7 +750,101 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                     hintText: s.formNoteHint,
                     counterText: '',
                   ),
+                  onChanged: (_) {
+                    if (_saveAsTemplate &&
+                        !_templateLabelEdited &&
+                        _templateLabelController.text !=
+                            _noteController.text.trim()) {
+                      _templateLabelController.text = _noteController.text.trim();
+                    }
+                    _clearIssues();
+                  },
                 ),
+                if (_canSaveAsTemplate) ...[
+                  const SizedBox(height: 14),
+                  InkWell(
+                    key: const Key('entry_save_template_toggle'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _busy
+                        ? null
+                        : () => _toggleSaveAsTemplate(!_saveAsTemplate),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _saveAsTemplate
+                                ? Icons.check_box_rounded
+                                : Icons.check_box_outline_blank_rounded,
+                            size: 22,
+                            color: _busy
+                                ? AppColors.muted
+                                : _saveAsTemplate
+                                    ? AppColors.ink
+                                    : AppColors.ink2,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              tS.saveAsTemplate,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 14,
+                                color: AppColors.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_saveAsTemplate) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('entry_template_label'),
+                      controller: _templateLabelController,
+                      enabled: !_busy,
+                      maxLength: TemplateService.maxLabelLength,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        labelText: tS.templateLabelLabel,
+                        hintText: tS.templateLabelHint,
+                        counterText: '',
+                        errorText: _templateLabelError,
+                      ),
+                      onChanged: (_) => setState(() {
+                        _templateLabelEdited = true;
+                        _templateLabelError = null;
+                        _templateError = null;
+                      }),
+                    ),
+                  ],
+                  if (_templateError != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1.5),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 15,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _templateError!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
                 if (_issues.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Container(

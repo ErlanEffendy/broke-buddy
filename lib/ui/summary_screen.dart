@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/date_keys.dart';
@@ -6,14 +6,18 @@ import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
 import '../domain/filter_state.dart';
+import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_insights.dart';
 import '../state/providers.dart';
 import 'attachment_view.dart';
 import 'entry_form_sheet.dart';
 import 'expense_debt.dart';
 import 'filter_panel.dart';
+import 'goals_widgets.dart';
 import 'hum.dart';
+import 'insights_widgets.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -56,6 +60,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final ins = context.iS;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final service = ref.watch(ledgerServiceProvider);
@@ -73,6 +78,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final entriesAsync = ref.watch(ledgerEntriesProvider);
     final groups = groupsAsync.valueOrNull ?? const <ExpenseGroup>[];
     final allEntries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
+    final periods =
+        ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
     final debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
     final debtEntries =
         ref.watch(debtLedgerEntriesProvider).valueOrNull ?? const <DebtLedgerEntry>[];
@@ -155,6 +162,36 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
             : formatPeriodLabel(startKey!, endKey!, locale);
     final filtersActive = _filters.preset != DateRangePreset.thisMonth ||
         _filters.sort != SummarySort.newest;
+
+    // Insights are independent of the Summary date filter: they read active
+    // groups, periods and ledger entries plus the full debt ledger.
+    final safeSummary = computeSafeToSpend(
+      groups: groups,
+      periods: periods,
+      entries: allEntries,
+      today: today,
+    );
+    final forecasts = computeForecasts(
+      groups: groups,
+      periods: periods,
+      entries: allEntries,
+      today: today,
+    );
+    final completedRecaps = _latestCompletedRecaps(
+      groups: groups,
+      periods: periods,
+      entries: allEntries,
+      todayKey: dateKey(today),
+    );
+    final hasDebtData = debts.isNotEmpty || debtEntries.isNotEmpty;
+    final netDebtSeries = hasDebtData
+        ? computeNetDebtSeries(
+            debts: debts,
+            debtEntries: debtEntries,
+            today: today,
+            months: 6,
+          )
+        : null;
 
     return Scaffold(
       body: Column(
@@ -327,6 +364,47 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 24),
+                      const GoalsSummaryCard(),
+                      const SizedBox(height: 20),
+                      SectionHeader(title: ins.insightsTitle),
+                      if (safeSummary.hasBudgetedGroups) ...[
+                        SafeToSpendSummaryCard(
+                          key: const Key('summary_safe_card'),
+                          summary: safeSummary,
+                          onTap: () => showSafeToSpendSheet(context),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (forecasts.isNotEmpty) ...[
+                        ForecastSummaryCard(
+                          key: const Key('summary_forecast_card'),
+                          forecasts: forecasts,
+                          groups: groups,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      SummaryRecapCard(
+                        key: const Key('summary_recap_card'),
+                        recaps: completedRecaps,
+                        onWeeklyTap: () => showWeeklyRecapSheet(context),
+                        onPeriodTap: (group, period) =>
+                            showPeriodRecapSheet(
+                          context,
+                          group: group,
+                          period: period,
+                          allPeriods: periods,
+                          entries: allEntries,
+                          today: today,
+                        ),
+                      ),
+                      if (netDebtSeries != null) ...[
+                        const SizedBox(height: 10),
+                        NetDebtTrendCard(
+                          key: const Key('summary_net_debt_card'),
+                          series: netDebtSeries,
+                        ),
+                      ],
                     ],
                   ),
           ),
@@ -362,7 +440,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     try {
       if (result.delete) {
         await service.deleteLedgerEntry(entry.id);
-        if (mounted) showAppSnack(context, s.entryDeleted);
+        if (mounted) _showDeletedSnack(entry.id);
       } else if (result.draft != null) {
         await service.updateLedgerEntry(entry.id, result.draft!);
         if (mounted) showAppSnack(context, s.chatReceiptSaved);
@@ -375,6 +453,88 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
       if (mounted) showAppSnack(context, s.genericError);
     }
   }
+
+  void _showDeletedSnack(String entryId) {
+    final s = context.s;
+    final ins = context.iS;
+    final service = ref.read(ledgerServiceProvider);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(s.entryDeleted),
+          action: SnackBarAction(
+            label: ins.undo,
+            textColor: AppColors.pear,
+            onPressed: () async {
+              try {
+                await service.restoreLedgerEntry(entryId);
+              } on LedgerException catch (error) {
+                if (mounted) {
+                  showAppSnack(
+                    context,
+                    s.ledgerError(error.code, error.detail),
+                  );
+                }
+              } catch (_) {
+                if (mounted) showAppSnack(context, s.genericError);
+              }
+            },
+          ),
+        ),
+      );
+  }
+}
+
+List<GroupPeriodRecap> _latestCompletedRecaps({
+  required List<ExpenseGroup> groups,
+  required List<GroupPeriod> periods,
+  required List<LedgerEntry> entries,
+  required String todayKey,
+}) {
+  final periodsByGroup = <String, List<GroupPeriod>>{};
+  for (final period in periods) {
+    periodsByGroup.putIfAbsent(period.groupId, () => []).add(period);
+  }
+  final recaps = <GroupPeriodRecap>[];
+  for (final group in groups) {
+    if (group.archivedAt != null) continue;
+    final groupPeriods = periodsByGroup[group.id];
+    if (groupPeriods == null) continue;
+    GroupPeriod? best;
+    for (final period in groupPeriods) {
+      if (period.endDate.compareTo(todayKey) >= 0) continue;
+      final hasBudget = period.budgetAmount != null;
+      final hasExpense = entries.any(
+        (entry) =>
+            entry.kind == 'expense' &&
+            entry.deletedAt == null &&
+            entry.groupId == group.id &&
+            keyInRange(entry.occurredOn, period.startDate, period.endDate),
+      );
+      if (!hasBudget && !hasExpense) continue;
+      if (best == null) {
+        best = period;
+        continue;
+      }
+      final byEnd = period.endDate.compareTo(best.endDate);
+      if (byEnd > 0 ||
+          (byEnd == 0 && period.startDate.compareTo(best.startDate) > 0)) {
+        best = period;
+      }
+    }
+    if (best != null) recaps.add((group: group, period: best));
+  }
+  recaps.sort((a, b) {
+    final byEnd = b.period.endDate.compareTo(a.period.endDate);
+    if (byEnd != 0) return byEnd;
+    final byStart = b.period.startDate.compareTo(a.period.startDate);
+    if (byStart != 0) return byStart;
+    return a.group.name.compareTo(b.group.name);
+  });
+  return recaps.take(3).toList(growable: false);
 }
 
 class _SummaryFilterPanel extends StatefulWidget {

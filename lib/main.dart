@@ -10,9 +10,14 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
+import 'core/date_keys.dart';
 import 'data/attachment_store.dart';
 import 'data/database.dart';
 import 'data/ledger_service.dart';
+import 'data/notification_gateway.dart';
+import 'data/recurring_service.dart';
+import 'data/template_service.dart';
+import 'domain/insights.dart';
 import 'domain/models.dart';
 import 'state/providers.dart';
 import 'ui/theme.dart';
@@ -39,11 +44,16 @@ Future<void> main() async {
       PlatformDispatcher.instance.locale.languageCode == 'id' ? 'id' : 'en';
   await service.ensureSeeded(languageCode: deviceCode);
 
+  final NotificationGateway notificationGateway = Platform.isAndroid
+      ? FlutterLocalNotificationGateway()
+      : const NoopNotificationGateway();
+
   runApp(
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(db),
         attachmentStoreProvider.overrideWithValue(attachmentStore),
+        notificationGatewayProvider.overrideWithValue(notificationGateway),
       ],
       child: const BrokeBuddyApp(),
     ),
@@ -53,7 +63,9 @@ Future<void> main() async {
 const MethodChannel _widgetBgChannel = MethodChannel('broke_buddy/widget_bg');
 
 /// Headless entrypoint invoked by the Android home-screen widget to save a
-/// quick expense/income using the same LedgerService rules as the app.
+/// quick expense/income or pinned template using the same LedgerService rules
+/// as the app. Returns the new safe-to-spend amount for today so the widget
+/// can refresh immediately.
 @pragma('vm:entry-point')
 Future<void> widgetQuickAddMain() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,7 +78,8 @@ Future<void> widgetQuickAddMain() async {
     final kind = args['kind'] as String? ?? 'expense';
     final groupId = args['groupId'] as String?;
     final amount = (args['amount'] as num?)?.toInt() ?? 0;
-    if (dir.isEmpty || amount <= 0) {
+    final templateId = args['templateId'] as String? ?? '';
+    if (dir.isEmpty || (templateId.isEmpty && amount <= 0)) {
       return <String, dynamic>{'ok': false, 'error': 'invalid'};
     }
     final db = AppDatabase(
@@ -74,12 +87,40 @@ Future<void> widgetQuickAddMain() async {
     );
     try {
       final service = LedgerService(db);
-      final receipt = await service.saveWidgetQuickAdd(
-        type: kind == 'income' ? EntryType.income : EntryType.expense,
-        amount: amount,
-        groupId: groupId,
+      try {
+        await RecurringService(db, service).processDue();
+      } catch (_) {
+        // Best-effort catch-up; a widget save must still work.
+      }
+      final ReceiptItem receipt;
+      if (templateId.isNotEmpty) {
+        receipt = await TemplateService(db, service).saveFromTemplate(
+          templateId,
+          source: entrySourceWidget,
+        );
+      } else {
+        receipt = await service.saveWidgetQuickAdd(
+          type: kind == 'income' ? EntryType.income : EntryType.expense,
+          amount: amount,
+          groupId: groupId,
+        );
+      }
+      final groups = await db.select(db.expenseGroups).get();
+      final periods = await db.select(db.groupPeriods).get();
+      final entries = await db.select(db.ledgerEntries).get();
+      final today = dateOnly(service.now);
+      final summary = computeSafeToSpend(
+        groups: groups,
+        periods: periods,
+        entries: entries,
+        today: today,
       );
-      return <String, dynamic>{'ok': true, 'amount': receipt.amount};
+      return <String, dynamic>{
+        'ok': true,
+        'amount': receipt.amount,
+        'safeToday': summary.hasBudgetedGroups ? summary.totalDaily : null,
+        'safeDateKey': dateKey(today),
+      };
     } on LedgerException catch (error) {
       return <String, dynamic>{
         'ok': false,

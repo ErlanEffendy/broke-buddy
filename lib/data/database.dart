@@ -143,6 +143,9 @@ class Debts extends Table {
   /// `i_owe` or `owed_to_me`.
   TextColumn get direction => text()();
   TextColumn get openedOn => text()();
+  TextColumn get dueOn => text().nullable()();
+  IntColumn get installmentAmount => integer().nullable()();
+  IntColumn get reminderDaysBefore => integer().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -207,6 +210,116 @@ class AppSettings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Saved frequent-entry templates for quick add and chat suggestions.
+class EntryTemplates extends Table {
+  TextColumn get id => text()();
+  TextColumn get label => text()();
+
+  /// `expense` or `income`.
+  TextColumn get kind => text()();
+  IntColumn get amount => integer()();
+  TextColumn get groupId => text().nullable()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get pinnedAt => dateTime().nullable()();
+  DateTimeColumn get lastUsedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Recurring expense/income rules (monthly or weekly).
+class RecurringRules extends Table {
+  TextColumn get id => text()();
+
+  /// `expense` or `income`.
+  TextColumn get kind => text()();
+  IntColumn get amount => integer()();
+  TextColumn get groupId => text().nullable()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// `monthly` or `weekly`.
+  TextColumn get frequency => text()();
+  TextColumn get startOn => text()();
+  TextColumn get endOn => text().nullable()();
+  TextColumn get nextDueOn => text()();
+
+  /// `auto` or `review`.
+  TextColumn get mode => text()();
+  IntColumn get reminderDaysBefore => integer().nullable()();
+  DateTimeColumn get pausedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class RecurringOccurrences extends Table {
+  TextColumn get id => text()();
+  TextColumn get ruleId => text()();
+  TextColumn get dueOn => text()();
+
+  /// `pendingReview`, `posted`, or `skipped`.
+  TextColumn get status => text()();
+  TextColumn get snapshot => text().withDefault(const Constant(''))();
+  TextColumn get entryId => text().nullable()();
+  TextColumn get chatMessageId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {ruleId, dueOn},
+      ];
+}
+
+class SavingsGoals extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  IntColumn get targetAmount => integer()();
+  TextColumn get targetDate => text().nullable()();
+  TextColumn get iconKey => text().nullable()();
+  IntColumn get colorValue => integer().withDefault(const Constant(0xFF2F6B4F))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  DateTimeColumn get archivedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class SavingsContributions extends Table {
+  TextColumn get id => text()();
+  TextColumn get goalId => text()();
+
+  /// `deposit` or `withdraw`.
+  TextColumn get kind => text()();
+  IntColumn get amount => integer()();
+  TextColumn get occurredOn => text()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class TrashSnapshots extends Table {
+  TextColumn get entryId => text()();
+  TextColumn get linkedDebtJson => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {entryId};
+}
+
 @DriftDatabase(
   tables: [
     ExpenseGroups,
@@ -219,13 +332,19 @@ class AppSettings extends Table {
     DebtLedgerEntries,
     ChatMessages,
     AppSettings,
+    EntryTemplates,
+    RecurringRules,
+    RecurringOccurrences,
+    SavingsGoals,
+    SavingsContributions,
+    TrashSnapshots,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -238,6 +357,12 @@ class AppDatabase extends _$AppDatabase {
             // field; no real monthly data exists, so reset the test database
             // and let startup re-seed the starter groups with cycle anchors.
             const tables = [
+              'trash_snapshots',
+              'savings_contributions',
+              'savings_goals',
+              'recurring_occurrences',
+              'recurring_rules',
+              'entry_templates',
               'chat_messages',
               'debt_ledger_entries',
               'debts',
@@ -268,6 +393,17 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(expenseGroups, expenseGroups.iconKey);
               await m.addColumn(chatMessages, chatMessages.orderKey);
               await m.createTable(entryAttachments);
+            }
+            if (from < 5) {
+              await m.addColumn(debts, debts.dueOn);
+              await m.addColumn(debts, debts.installmentAmount);
+              await m.addColumn(debts, debts.reminderDaysBefore);
+              await m.createTable(entryTemplates);
+              await m.createTable(recurringRules);
+              await m.createTable(recurringOccurrences);
+              await m.createTable(savingsGoals);
+              await m.createTable(savingsContributions);
+              await m.createTable(trashSnapshots);
             }
           }
         },
@@ -377,6 +513,62 @@ class AppDatabase extends _$AppDatabase {
 
   Stream<List<AppSetting>> watchSettings() => select(appSettings).watch();
 
+  Stream<List<EntryTemplate>> watchEntryTemplates() {
+    return (select(entryTemplates)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Stream<List<RecurringRule>> watchRecurringRules() {
+    return (select(recurringRules)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Stream<List<RecurringOccurrence>> watchRecurringOccurrences() {
+    return (select(recurringOccurrences)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.dueOn),
+            (t) => OrderingTerm(expression: t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Stream<List<SavingsGoal>> watchSavingsGoals() {
+    return (select(savingsGoals)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.sortOrder),
+            (t) => OrderingTerm(expression: t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Stream<List<SavingsContribution>> watchSavingsContributions() {
+    return (select(savingsContributions)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.occurredOn),
+            (t) => OrderingTerm(expression: t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Stream<List<TrashSnapshot>> watchTrashSnapshots() {
+    return select(trashSnapshots).watch();
+  }
+
+  Stream<List<LedgerEntry>> watchDeletedLedgerEntries() {
+    return (select(ledgerEntries)
+          ..where((t) => t.deletedAt.isNotNull())
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.deletedAt, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
   // -------------------------------------------------------------------------
   // Small helpers used by the service and restore
   // -------------------------------------------------------------------------
@@ -403,6 +595,12 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteAllData() async {
     await batch((b) {
+      b.deleteAll(trashSnapshots);
+      b.deleteAll(savingsContributions);
+      b.deleteAll(savingsGoals);
+      b.deleteAll(recurringOccurrences);
+      b.deleteAll(recurringRules);
+      b.deleteAll(entryTemplates);
       b.deleteAll(chatMessages);
       b.deleteAll(debtLedgerEntries);
       b.deleteAll(debts);

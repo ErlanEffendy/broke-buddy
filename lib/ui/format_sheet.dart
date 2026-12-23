@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_templates.dart';
 import 'group_helpers.dart';
 import 'hum.dart';
 import 'theme.dart';
@@ -42,14 +43,20 @@ class _FormatSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final tS = context.tS;
     final theme = Theme.of(context);
     final activeGroups =
         groups.where((g) => g.archivedAt == null).toList()
           ..sort((a, b) => b.sortOrder.compareTo(a.sortOrder));
     final firstGroup = activeGroups.isEmpty ? null : activeGroups.first;
-    final expenseExample = firstGroup == null
-        ? '25rb makan ${s.formatExampleNote}'
-        : '25rb ${chatTermForGroup(firstGroup, aliases)} ${s.formatExampleNote}';
+    final groupTerm = firstGroup == null
+        ? tS.defaultGroupTerm
+        : chatTermForGroup(firstGroup, aliases);
+    final expenseExample = '25rb $groupTerm ${s.formatExampleNote}';
+    final sumExpressionExample =
+        '25rb + 10rb $groupTerm ${s.formatExampleNote}';
+    final splitExpressionExample =
+        '90rb / 3 $groupTerm ${s.formatExampleNote}';
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -157,6 +164,28 @@ class _FormatSheet extends StatelessWidget {
                       _CodeChip('1,5jt'),
                       _CodeChip('2juta'),
                     ],
+                  ),
+                  const SizedBox(height: 20),
+                  _label(context, tS.formatExpressionsTitle),
+                  const SizedBox(height: 6),
+                  Text(
+                    tS.formatExpressionsBody,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  _ExampleTile(
+                    key: const Key('format_example_expression_sum'),
+                    code: sumExpressionExample,
+                    hint: tS.formatExpressionSumHint,
+                    onTap: () => onPick(sumExpressionExample),
+                  ),
+                  const SizedBox(height: 10),
+                  _ExampleTile(
+                    key: const Key('format_example_expression_split'),
+                    code: splitExpressionExample,
+                    hint: tS.formatExpressionSplitHint,
+                    onTap: () => onPick(splitExpressionExample),
                   ),
                   const SizedBox(height: 22),
                   _label(context, s.formatDatesTitle),

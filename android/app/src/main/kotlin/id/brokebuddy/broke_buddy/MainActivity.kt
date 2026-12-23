@@ -32,10 +32,38 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                val safeToday = (args["safeToday"] as? Number)?.toLong()
+                val safeDateKey = args["safeDateKey"] as? String
+                val templates = mutableListOf<Map<String, Any?>>()
+                val rawTemplates = args["templates"] as? List<*>
+                if (rawTemplates != null) {
+                    for (item in rawTemplates) {
+                        val map = item as? Map<*, *> ?: continue
+                        val id = map["id"] as? String ?: continue
+                        val label = map["label"] as? String ?: continue
+                        val kind = map["kind"] as? String ?: continue
+                        val amount = (map["amount"] as? Number)?.toLong() ?: continue
+                        val groupId = map["groupId"] as? String
+                        val note = map["note"] as? String ?: ""
+                        templates.add(
+                            mapOf<String, Any?>(
+                                "id" to id,
+                                "label" to label,
+                                "kind" to kind,
+                                "amount" to amount,
+                                "groupId" to groupId,
+                                "note" to note,
+                            ),
+                        )
+                    }
+                }
                 BrokeBuddyWidgetProvider.storeSyncedData(
                     applicationContext,
                     groups,
                     labels,
+                    safeToday,
+                    safeDateKey,
+                    templates,
                 )
                 result.success(null)
             } else if (call.method == "consumeWidgetChanges") {

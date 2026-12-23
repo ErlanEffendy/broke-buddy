@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -7,6 +6,7 @@ import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/amount_expression.dart';
 import '../domain/group_icons.dart';
 import '../domain/models.dart';
 import '../domain/parser.dart';
@@ -149,7 +149,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
     }
     int? budget;
     if (!_isEditing && _budgetController.text.trim().isNotEmpty) {
-      budget = parseAmountInput(_budgetController.text);
+      budget = evaluateAmountExpression(_budgetController.text);
       if (budget == null) {
         setState(() => _error = s.ledgerError('invalidBudget', null));
         return;
@@ -473,12 +473,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                   TextField(
                     key: const Key('group_budget'),
                     controller: _budgetController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: false,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    ],
+                    keyboardType: TextInputType.text,
                     decoration: InputDecoration(
                       prefixText: 'Rp ',
                       hintText: s.formAmountHint,

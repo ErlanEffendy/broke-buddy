@@ -5,10 +5,13 @@ import '../core/date_keys.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/debt_plan_math.dart';
 import '../domain/filter_state.dart';
 import '../domain/models.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_debts_extra.dart';
 import '../state/providers.dart';
+import 'debt_plan_widgets.dart';
 import 'entry_form_sheet.dart';
 import 'filter_panel.dart';
 import 'hum.dart';
@@ -439,6 +442,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: _DebtCard(
                                   view: view,
+                                  today: today,
                                   onTap: () => _openDetail(view),
                                 ),
                               ),
@@ -451,6 +455,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: _DebtCard(
                                   view: view,
+                                  today: today,
                                   onTap: () => _openDetail(view),
                                 ),
                               ),
@@ -715,9 +720,14 @@ class _TotalFigure extends StatelessWidget {
 
 class _DebtCard extends StatelessWidget {
   final _DebtView view;
+  final DateTime today;
   final VoidCallback onTap;
 
-  const _DebtCard({required this.view, required this.onTap});
+  const _DebtCard({
+    required this.view,
+    required this.today,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -726,6 +736,8 @@ class _DebtCard extends StatelessWidget {
     final isOwe = view.debt.direction == DebtKeys.iOwe;
     final color = isOwe ? AppColors.amberInk : AppColors.mintDeep;
     final settled = view.balance <= 0;
+    final dueInfo = debtDueInfo(dueOn: view.debt.dueOn, today: today);
+    final showDue = !settled && dueInfo.state != DebtDueState.none;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -763,6 +775,7 @@ class _DebtCard extends StatelessWidget {
                           vertical: 3,
                         ),
                       ),
+                    if (showDue) DebtDueBadge(info: dueInfo, dense: true),
                   ],
                 ),
               ],
@@ -827,6 +840,7 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final dS = context.dS;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final entriesAsync = ref.watch(debtLedgerEntriesProvider);
@@ -836,15 +850,27 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
             (widget.asOfKey == null ||
                 e.occurredOn.compareTo(widget.asOfKey!) <= 0))
         .toList();
+    final debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
+    Debt? debt;
+    for (final item in debts) {
+      if (item.id == widget.debtId) {
+        debt = item;
+        break;
+      }
+    }
     final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final ledgerEntries =
         ref.watch(ledgerEntriesProvider).valueOrNull ?? const <LedgerEntry>[];
     final groupsById = {for (final group in groups) group.id: group};
     final expensesById = {for (final entry in ledgerEntries) entry.id: entry};
     final balance = computeDebtBalance(entries);
-    final isOwe = widget.direction == DebtKeys.iOwe;
+    final direction = debt?.direction ?? widget.direction;
+    final isOwe = direction == DebtKeys.iOwe;
     final color = isOwe ? AppColors.amberInk : AppColors.mintDeep;
     final settled = balance <= 0;
+    final today = dateOnly(ref.watch(ledgerServiceProvider).now);
+    final dueInfo = debtDueInfo(dueOn: debt?.dueOn, today: today);
+    final showDue = !settled && dueInfo.state != DebtDueState.none;
 
     void request(EntryType type) {
       Navigator.of(context).pop(
@@ -902,6 +928,7 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
                                       vertical: 4,
                                     ),
                                   ),
+                                if (showDue) DebtDueBadge(info: dueInfo),
                               ],
                             ),
                             const SizedBox(height: 4),
@@ -959,6 +986,33 @@ class _DebtDetailSheetState extends ConsumerState<_DebtDetailSheet> {
                       ),
                     ],
                   ),
+                  if (!settled) ...[
+                    const SizedBox(height: 10),
+                    HumPressButton(
+                      key: const Key('debt_quick_settle_button'),
+                      kind: HumButtonKind.secondary,
+                      icon: Icons.task_alt_rounded,
+                      label: isOwe
+                          ? dS.debtQuickSettlePay
+                          : dS.debtQuickSettleCollect,
+                      onPressed: () => showQuickSettleSheet(
+                        context,
+                        debtId: widget.debtId,
+                      ),
+                      expand: true,
+                    ),
+                  ],
+                  if (!settled && debt != null) ...[
+                    const SizedBox(height: 16),
+                    DebtPlanCard(
+                      debt: debt,
+                      dueInfo: dueInfo,
+                      onEdit: () => showDebtPlanSheet(
+                        context,
+                        debtId: widget.debtId,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   SectionHeader(title: s.debtsHistory),
                   if (entries.isEmpty)

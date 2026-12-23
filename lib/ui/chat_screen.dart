@@ -9,7 +9,9 @@ import '../data/ledger_service.dart';
 import '../domain/chat_payload.dart';
 import '../domain/models.dart';
 import '../domain/parser.dart';
+import '../domain/recurring_payload.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_templates.dart';
 import '../state/providers.dart';
 import 'chat_cards.dart';
 import 'entry_form_sheet.dart';
@@ -17,7 +19,10 @@ import 'expense_debt.dart';
 import 'format_sheet.dart';
 import 'group_helpers.dart';
 import 'hum.dart';
+import 'insights_widgets.dart';
+import 'recurring_widgets.dart';
 import 'settings_screen.dart';
+import 'template_widgets.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -306,12 +311,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             leading: const BrandMark(),
             actions: [
               CircleIconButton(
+                key: const Key('chat_recurring_button'),
+                icon: Icons.event_repeat_rounded,
+                tooltip: context.tS.recurringManagerTooltip,
+                onTap: () => showRecurringManagerSheet(context),
+              ),
+              CircleIconButton(
                 icon: Icons.settings_outlined,
                 tooltip: s.settingsTitle,
                 onTap: _openSettings,
               ),
             ],
           ),
+          const SafeToSpendStrip(),
+          const WeeklyRecapBanner(),
           Expanded(
             child: messagesAsync.isLoading && messages.isEmpty
                 ? const Center(child: CircularProgressIndicator())
@@ -350,6 +363,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         },
                       ),
           ),
+          const TemplateChipsRow(),
           _Composer(
             controller: _controller,
             focusNode: _focusNode,
@@ -649,6 +663,11 @@ class _MessageViewState extends State<_MessageView> {
             () => ParseErrorPayload.decode(message.payload),
           ).errors,
           onShowFormat: widget.onShowFormat,
+        );
+      case chatKindRecurringDue:
+        return RecurringDueCard(
+          key: ValueKey(message.id),
+          message: message,
         );
       default:
         return Align(

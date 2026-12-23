@@ -3,10 +3,10 @@
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_broke_buddy"
     android:minWidth="250dp"
-    android:minHeight="230dp"
+    android:minHeight="280dp"
     android:previewImage="@drawable/splash_logo"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="3"
+    android:targetCellHeight="4"
     android:targetCellWidth="4"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

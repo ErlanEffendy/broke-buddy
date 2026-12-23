@@ -599,7 +599,7 @@ void main() {
     ]);
     final json = await service.exportBackupJson();
     expect(json, contains('broke_buddy'));
-    expect(json, contains('"version": 4'));
+    expect(json, contains('"version": 5'));
 
     final otherDb = AppDatabase(NativeDatabase.memory());
     addTearDown(otherDb.close);
@@ -1096,7 +1096,7 @@ void main() {
     ]);
     final json = await svc.exportBackupJson();
     final decoded = jsonDecode(json) as Map<String, dynamic>;
-    expect(decoded['version'], 4);
+    expect(decoded['version'], 5);
     final exported = decoded['entryAttachments'] as List;
     expect(exported.length, 1);
     expect((exported.single as Map)['data'], base64Encode(bytes));

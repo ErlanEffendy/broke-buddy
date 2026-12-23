@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
 import '../domain/chat_payload.dart';
+import '../domain/debt_plan_math.dart';
 import '../domain/filter_state.dart';
 import '../domain/group_icons.dart';
 import '../domain/models.dart';
@@ -1037,9 +1038,10 @@ class LedgerService {
       direction: direction,
       openedOn: draft.occurredOn,
     );
+    int? balanceBefore;
     if (kind == DebtKeys.repay || kind == DebtKeys.collect) {
-      final balance = await _debtBalance(debt.id);
-      if (draft.amount > balance) {
+      balanceBefore = await _debtBalance(debt.id);
+      if (draft.amount > balanceBefore) {
         throw const LedgerException('overpay');
       }
     }
@@ -1056,6 +1058,23 @@ class LedgerService {
             createdAt: timestamp,
           ),
         );
+    if ((kind == DebtKeys.repay || kind == DebtKeys.collect) &&
+        debt.dueOn != null &&
+        debt.installmentAmount != null) {
+      final remaining = balanceBefore! - draft.amount;
+      final nextDue = advanceDebtDueOn(
+        dueOn: debt.dueOn!,
+        installmentAmount: debt.installmentAmount,
+        remainingAfter: remaining,
+        paidAmount: draft.amount,
+        settledOn: draft.occurredOn,
+      );
+      if (nextDue != debt.dueOn) {
+        await (db.update(db.debts)..where((t) => t.id.equals(debt.id))).write(
+          DebtsCompanion(dueOn: Value(nextDue), updatedAt: Value(timestamp)),
+        );
+      }
+    }
     return _SavedDraft(
       draft: draft,
       personName: person.name,
@@ -1400,12 +1419,41 @@ class LedgerService {
     }
     final timestamp = now;
     await db.transaction(() async {
+      final existingSnapshot = await (db.select(db.trashSnapshots)
+            ..where((t) => t.entryId.equals(entryId)))
+          .getSingleOrNull();
+      String? linkedDebtJson;
       if (linked != null) {
+        final debt = await (db.select(db.debts)
+              ..where((t) => t.id.equals(linked.debtId)))
+            .getSingleOrNull();
+        final person = debt == null
+            ? null
+            : await (db.select(db.people)
+                  ..where((t) => t.id.equals(debt.personId)))
+                .getSingleOrNull();
+        if (debt != null && person != null) {
+          linkedDebtJson = _encodeLinkedDebtSnapshot(
+            debt: debt,
+            person: person,
+            opening: linked,
+          );
+        }
         await (db.delete(db.debtLedgerEntries)
               ..where((t) => t.id.equals(linked.id)))
             .go();
         await _pruneEmptyDebt(linked.debtId);
       }
+      // Keep a previously captured linked-debt snapshot if a soft-deleted
+      // entry is deleted again (the opening was already removed).
+      linkedDebtJson ??= existingSnapshot?.linkedDebtJson;
+      await db.into(db.trashSnapshots).insertOnConflictUpdate(
+            TrashSnapshotsCompanion.insert(
+              entryId: entryId,
+              linkedDebtJson: Value(linkedDebtJson),
+              createdAt: timestamp,
+            ),
+          );
       await (db.update(db.ledgerEntries)
             ..where((t) => t.id.equals(entryId)))
           .write(
@@ -1415,6 +1463,410 @@ class LedgerService {
         ),
       );
     });
+  }
+
+  String _encodeLinkedDebtSnapshot({
+    required Debt debt,
+    required Person person,
+    required DebtLedgerEntry opening,
+  }) {
+    return jsonEncode({
+      'debt': {
+        'id': debt.id,
+        'personId': debt.personId,
+        'direction': debt.direction,
+        'openedOn': debt.openedOn,
+        'note': debt.note,
+        'dueOn': debt.dueOn,
+        'installmentAmount': debt.installmentAmount,
+        'reminderDaysBefore': debt.reminderDaysBefore,
+        'createdAt': debt.createdAt.toIso8601String(),
+        'updatedAt': debt.updatedAt.toIso8601String(),
+      },
+      'person': {
+        'id': person.id,
+        'name': person.name,
+        'normalizedName': person.normalizedName,
+        'createdAt': person.createdAt.toIso8601String(),
+      },
+      'opening': {
+        'id': opening.id,
+        'kind': opening.kind,
+        'debtId': opening.debtId,
+        'amount': opening.amount,
+        'occurredOn': opening.occurredOn,
+        'note': opening.note,
+        'expenseId': opening.expenseId,
+        'orderKey': opening.orderKey,
+        'createdAt': opening.createdAt.toIso8601String(),
+      },
+    });
+  }
+
+  Future<void> restoreLedgerEntry(String entryId) async {
+    final timestamp = now;
+    await db.transaction(() async {
+      final entry = await (db.select(db.ledgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .getSingleOrNull();
+      if (entry == null) throw const LedgerException('entryNotFound');
+      if (entry.deletedAt == null) {
+        throw const LedgerException('entryNotDeleted');
+      }
+
+      var resolvedPeriodId = entry.periodId;
+      if (entry.kind == 'expense' && entry.groupId != null) {
+        final group = await getGroup(entry.groupId!);
+        if (group == null) throw const LedgerException('groupNotFound');
+        if (group.archivedAt != null) {
+          throw const LedgerException('groupArchived');
+        }
+
+        GroupPeriod? resolved;
+        final currentPeriodId = entry.periodId;
+        if (currentPeriodId != null) {
+          final current = await getPeriod(currentPeriodId);
+          if (current != null &&
+              current.groupId == group.id &&
+              keyInRange(
+                entry.occurredOn,
+                current.startDate,
+                current.endDate,
+              )) {
+            resolved = current;
+          }
+        }
+        if (resolved == null) {
+          final periods = await _periodsForGroup(group.id);
+          for (final period in periods) {
+            if (keyInRange(
+              entry.occurredOn,
+              period.startDate,
+              period.endDate,
+            )) {
+              resolved = period;
+              break;
+            }
+          }
+        }
+        if (resolved == null) {
+          if (group.scheduleType == scheduleMonthly) {
+            try {
+              resolved = await ensurePeriodForDate(
+                group,
+                parseDateKey(entry.occurredOn),
+              );
+            } on LedgerException catch (error) {
+              if (error.code == 'noPeriodForDate' ||
+                  error.code == 'invalidCycleStart') {
+                throw const LedgerException('periodMissing');
+              }
+              rethrow;
+            }
+          } else {
+            throw const LedgerException('periodMissing');
+          }
+        }
+        resolvedPeriodId = resolved.id;
+      }
+
+      await (db.update(db.ledgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .write(
+        LedgerEntriesCompanion(
+          periodId: Value(resolvedPeriodId),
+          deletedAt: const Value(null),
+          updatedAt: Value(timestamp),
+        ),
+      );
+
+      final snapshot = await (db.select(db.trashSnapshots)
+            ..where((t) => t.entryId.equals(entryId)))
+          .getSingleOrNull();
+      final linkedJson = snapshot?.linkedDebtJson;
+      if (linkedJson != null && linkedJson.isNotEmpty) {
+        await _restoreLinkedDebtSnapshot(
+          entryId: entryId,
+          raw: linkedJson,
+          timestamp: timestamp,
+        );
+      }
+      await (db.delete(db.trashSnapshots)
+            ..where((t) => t.entryId.equals(entryId)))
+          .go();
+    });
+  }
+
+  Future<void> _restoreLinkedDebtSnapshot({
+    required String entryId,
+    required String raw,
+    required DateTime timestamp,
+  }) async {
+    final existingOpening = await _linkedDebtOpening(entryId);
+    if (existingOpening != null) return;
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return;
+    }
+    if (decoded is! Map) return;
+    final map = Map<String, dynamic>.from(decoded);
+    final rawDebt = map['debt'];
+    final rawPerson = map['person'];
+    final rawOpening = map['opening'];
+    if (rawDebt is! Map || rawPerson is! Map || rawOpening is! Map) return;
+    final debtMap = Map<String, dynamic>.from(rawDebt);
+    final personMap = Map<String, dynamic>.from(rawPerson);
+    final openingMap = Map<String, dynamic>.from(rawOpening);
+
+    final personId = personMap['id'] as String?;
+    final personName = personMap['name'] as String? ?? '';
+    final normalizedName =
+        personMap['normalizedName'] as String? ?? normalizeAlias(personName);
+    if (normalizedName.isEmpty) {
+      throw const LedgerException('personRequired');
+    }
+
+    Person? resolvedPerson;
+    if (personId != null && personId.isNotEmpty) {
+      resolvedPerson = await (db.select(db.people)
+            ..where((t) => t.id.equals(personId)))
+          .getSingleOrNull();
+    }
+    resolvedPerson ??= await (db.select(db.people)
+          ..where((t) => t.normalizedName.equals(normalizedName)))
+        .getSingleOrNull();
+    if (resolvedPerson == null) {
+      final insertId =
+          personId != null && personId.isNotEmpty ? personId : _uuid.v4();
+      try {
+        await db.into(db.people).insert(
+              PeopleCompanion.insert(
+                id: insertId,
+                name: personName.isEmpty ? normalizedName : personName,
+                normalizedName: normalizedName,
+                createdAt: _dt(personMap['createdAt']) ?? timestamp,
+              ),
+            );
+        resolvedPerson = await (db.select(db.people)
+              ..where((t) => t.id.equals(insertId)))
+            .getSingleOrNull();
+      } catch (_) {
+        resolvedPerson = await (db.select(db.people)
+              ..where((t) => t.normalizedName.equals(normalizedName)))
+            .getSingleOrNull();
+        if (resolvedPerson == null) rethrow;
+      }
+    }
+    final personRow = resolvedPerson;
+    if (personRow == null) {
+      throw const LedgerException('personRequired');
+    }
+
+    final direction = debtMap['direction'] as String? ??
+        (openingMap['kind'] == DebtKeys.borrow
+            ? DebtKeys.iOwe
+            : DebtKeys.owedToMe);
+    final debtId = debtMap['id'] as String?;
+
+    Debt? resolvedDebt;
+    if (debtId != null && debtId.isNotEmpty) {
+      resolvedDebt = await (db.select(db.debts)
+            ..where((t) => t.id.equals(debtId)))
+          .getSingleOrNull();
+    }
+    resolvedDebt ??= await (db.select(db.debts)
+          ..where(
+            (t) =>
+                t.personId.equals(personRow.id) &
+                t.direction.equals(direction),
+          ))
+        .getSingleOrNull();
+    if (resolvedDebt == null) {
+      final insertId =
+          debtId != null && debtId.isNotEmpty ? debtId : _uuid.v4();
+      final openedOn = debtMap['openedOn'] as String? ??
+          openingMap['occurredOn'] as String? ??
+          dateKey(timestamp);
+      try {
+        await db.into(db.debts).insert(
+              DebtsCompanion.insert(
+                id: insertId,
+                personId: personRow.id,
+                direction: direction,
+                openedOn: openedOn,
+                note: Value(debtMap['note'] as String? ?? ''),
+                dueOn: Value(debtMap['dueOn'] as String?),
+                installmentAmount: Value(
+                  (debtMap['installmentAmount'] as num?)?.toInt(),
+                ),
+                reminderDaysBefore: Value(
+                  (debtMap['reminderDaysBefore'] as num?)?.toInt(),
+                ),
+                createdAt: _dt(debtMap['createdAt']) ?? timestamp,
+                updatedAt: _dt(debtMap['updatedAt']) ?? timestamp,
+              ),
+            );
+        resolvedDebt = await (db.select(db.debts)
+              ..where((t) => t.id.equals(insertId)))
+            .getSingleOrNull();
+      } catch (_) {
+        resolvedDebt = await (db.select(db.debts)
+              ..where(
+                (t) =>
+                    t.personId.equals(personRow.id) &
+                    t.direction.equals(direction),
+              ))
+            .getSingleOrNull();
+        if (resolvedDebt == null) rethrow;
+      }
+    }
+    final debtRow = resolvedDebt;
+    if (debtRow == null) {
+      throw const LedgerException('debtNotFound');
+    }
+
+    final openingId = openingMap['id'] as String?;
+    var id =
+        openingId != null && openingId.isNotEmpty ? openingId : _uuid.v4();
+    final existingById = await (db.select(db.debtLedgerEntries)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (existingById != null) id = _uuid.v4();
+
+    final rawKind = openingMap['kind'] as String?;
+    final kind = rawKind != null && rawKind.isNotEmpty
+        ? rawKind
+        : (debtRow.direction == DebtKeys.iOwe
+            ? DebtKeys.borrow
+            : DebtKeys.lend);
+    final amount = (openingMap['amount'] as num?)?.toInt() ?? 0;
+    final occurredOn =
+        openingMap['occurredOn'] as String? ?? debtRow.openedOn;
+    final orderKey = (openingMap['orderKey'] as num?)?.toInt() ?? 0;
+    final note = openingMap['note'] as String? ?? '';
+
+    await db.into(db.debtLedgerEntries).insert(
+          DebtLedgerEntriesCompanion.insert(
+            id: id,
+            kind: kind,
+            debtId: debtRow.id,
+            amount: amount,
+            occurredOn: occurredOn,
+            note: Value(note),
+            expenseId: Value(entryId),
+            orderKey: Value(orderKey),
+            createdAt: _dt(openingMap['createdAt']) ?? timestamp,
+          ),
+        );
+  }
+
+  Future<void> permanentlyDeleteLedgerEntry(String entryId) async {
+    final entry = await (db.select(db.ledgerEntries)
+          ..where((t) => t.id.equals(entryId)))
+        .getSingleOrNull();
+    if (entry == null) throw const LedgerException('entryNotFound');
+    if (entry.deletedAt == null) {
+      throw const LedgerException('entryNotDeleted');
+    }
+    final deletedAt = entry.deletedAt!;
+    final stamp = deletedAt.toUtc().toIso8601String();
+    final pathsToDelete = <String>[];
+    await db.transaction(() async {
+      final receipts = await (db.select(db.chatMessages)
+            ..where((t) => t.kind.equals(chatKindReceipt)))
+          .get();
+      for (final message in receipts) {
+        final payload = ChatReceiptPayload.decode(message.payload);
+        var changed = false;
+        final items = <ReceiptItem>[];
+        for (final item in payload.items) {
+          final isDirectMatch = item.entryId == entryId;
+          // Legacy receipts have no entryId; match them the same way the chat
+          // UI does so permanent deletion keeps their Deleted tombstone.
+          final isLegacyMatch = item.entryId == null &&
+              entry.sourceChatId == message.id &&
+              entry.amount == item.amount &&
+              entry.occurredOn == item.occurredOn &&
+              entry.note.trim() == item.note.trim() &&
+              ((entry.kind == 'expense') == item.type.isExpense);
+          if ((isDirectMatch || isLegacyMatch) && item.deletedAt == null) {
+            final map = item.toJson();
+            map['deletedAt'] = stamp;
+            items.add(ReceiptItem.fromJson(map));
+            changed = true;
+          } else {
+            items.add(item);
+          }
+        }
+        if (!changed) continue;
+        final encoded = ChatReceiptPayload(
+          items: items,
+          errors: payload.errors,
+        ).encode();
+        await (db.update(db.chatMessages)
+              ..where((t) => t.id.equals(message.id)))
+            .write(ChatMessagesCompanion(payload: Value(encoded)));
+      }
+
+      final attachmentRows = await (db.select(db.entryAttachments)
+            ..where((t) => t.entryId.equals(entryId)))
+          .get();
+      for (final row in attachmentRows) {
+        pathsToDelete.add(row.relativePath);
+      }
+      await (db.delete(db.entryAttachments)
+            ..where((t) => t.entryId.equals(entryId)))
+          .go();
+      await (db.delete(db.ledgerEntries)
+            ..where((t) => t.id.equals(entryId)))
+          .go();
+      await (db.delete(db.trashSnapshots)
+            ..where((t) => t.entryId.equals(entryId)))
+          .go();
+    });
+    if (attachments != null && pathsToDelete.isNotEmpty) {
+      await attachments!.deleteAll(pathsToDelete);
+    }
+  }
+
+  Future<int> purgeOldTrash({int retentionDays = 30}) async {
+    final cutoff = now.subtract(Duration(days: retentionDays));
+    final rows = await (db.select(db.ledgerEntries)
+          ..where(
+            (t) =>
+                t.deletedAt.isNotNull() &
+                t.deletedAt.isSmallerThanValue(cutoff),
+          ))
+        .get();
+    var count = 0;
+    for (final row in rows) {
+      try {
+        await permanentlyDeleteLedgerEntry(row.id);
+        count++;
+      } catch (_) {
+        // Skip entries that can no longer be permanently deleted.
+      }
+    }
+    return count;
+  }
+
+  Future<int> emptyTrash() async {
+    final rows = await (db.select(db.ledgerEntries)
+          ..where((t) => t.deletedAt.isNotNull()))
+        .get();
+    var count = 0;
+    for (final row in rows) {
+      try {
+        await permanentlyDeleteLedgerEntry(row.id);
+        count++;
+      } catch (_) {
+        // Skip entries that can no longer be permanently deleted.
+      }
+    }
+    return count;
   }
 
   // -------------------------------------------------------------------------
@@ -1689,10 +2141,18 @@ class LedgerService {
     final debtEntries = await db.select(db.debtLedgerEntries).get();
     final chats = await db.select(db.chatMessages).get();
     final settings = await db.select(db.appSettings).get();
+    final templates = await db.select(db.entryTemplates).get();
+    final recurringRules = await db.select(db.recurringRules).get();
+    final recurringOccurrences =
+        await db.select(db.recurringOccurrences).get();
+    final savingsGoals = await db.select(db.savingsGoals).get();
+    final savingsContributions =
+        await db.select(db.savingsContributions).get();
+    final trashSnapshots = await db.select(db.trashSnapshots).get();
 
     final data = <String, dynamic>{
       'app': 'broke_buddy',
-      'version': 4,
+      'version': 5,
       'exportedAt': now.toUtc().toIso8601String(),
       'groups': [
         for (final g in groups)
@@ -1780,6 +2240,9 @@ class LedgerService {
             'personId': d.personId,
             'direction': d.direction,
             'openedOn': d.openedOn,
+            'dueOn': d.dueOn,
+            'installmentAmount': d.installmentAmount,
+            'reminderDaysBefore': d.reminderDaysBefore,
             'note': d.note,
             'createdAt': d.createdAt.toIso8601String(),
             'updatedAt': d.updatedAt.toIso8601String(),
@@ -1812,7 +2275,96 @@ class LedgerService {
           },
       ],
       'settings': [
-        for (final s in settings) {'key': s.key, 'value': s.value},
+        // Scheduling registry and resolved locale are device-local and must not
+        // travel in backups, or restoring could strand/cancel the wrong alarms.
+        for (final s in settings)
+          if (s.key != 'reminder_schedule_ids' && s.key != 'reminder_locale')
+            {'key': s.key, 'value': s.value},
+      ],
+      'templates': [
+        for (final t in templates)
+          {
+            'id': t.id,
+            'label': t.label,
+            'kind': t.kind,
+            'amount': t.amount,
+            'groupId': t.groupId,
+            'note': t.note,
+            'pinnedAt': t.pinnedAt?.toIso8601String(),
+            'lastUsedAt': t.lastUsedAt?.toIso8601String(),
+            'createdAt': t.createdAt.toIso8601String(),
+            'updatedAt': t.updatedAt.toIso8601String(),
+          },
+      ],
+      'recurringRules': [
+        for (final r in recurringRules)
+          {
+            'id': r.id,
+            'kind': r.kind,
+            'amount': r.amount,
+            'groupId': r.groupId,
+            'note': r.note,
+            'frequency': r.frequency,
+            'startOn': r.startOn,
+            'endOn': r.endOn,
+            'nextDueOn': r.nextDueOn,
+            'mode': r.mode,
+            'reminderDaysBefore': r.reminderDaysBefore,
+            'pausedAt': r.pausedAt?.toIso8601String(),
+            'createdAt': r.createdAt.toIso8601String(),
+            'updatedAt': r.updatedAt.toIso8601String(),
+          },
+      ],
+      'recurringOccurrences': [
+        for (final o in recurringOccurrences)
+          {
+            'id': o.id,
+            'ruleId': o.ruleId,
+            'dueOn': o.dueOn,
+            'status': o.status,
+            'snapshot': o.snapshot,
+            'entryId': o.entryId,
+            'chatMessageId': o.chatMessageId,
+            'createdAt': o.createdAt.toIso8601String(),
+            'updatedAt': o.updatedAt.toIso8601String(),
+          },
+      ],
+      'savingsGoals': [
+        for (final g in savingsGoals)
+          {
+            'id': g.id,
+            'name': g.name,
+            'targetAmount': g.targetAmount,
+            'targetDate': g.targetDate,
+            'iconKey': g.iconKey,
+            'colorValue': g.colorValue,
+            'note': g.note,
+            'sortOrder': g.sortOrder,
+            'archivedAt': g.archivedAt?.toIso8601String(),
+            'createdAt': g.createdAt.toIso8601String(),
+            'updatedAt': g.updatedAt.toIso8601String(),
+          },
+      ],
+      'savingsContributions': [
+        for (final c in savingsContributions)
+          {
+            'id': c.id,
+            'goalId': c.goalId,
+            'kind': c.kind,
+            'amount': c.amount,
+            'occurredOn': c.occurredOn,
+            'note': c.note,
+            'createdAt': c.createdAt.toIso8601String(),
+            'updatedAt': c.updatedAt.toIso8601String(),
+          },
+      ],
+      'trashSnapshots': [
+        for (final t in trashSnapshots)
+          {
+            'entryId': t.entryId,
+            'linkedDebtJson': t.linkedDebtJson,
+            'createdAt': t.createdAt.toIso8601String(),
+          },
       ],
     };
     return const JsonEncoder.withIndent('  ').convert(data);
@@ -1850,7 +2402,7 @@ class LedgerService {
     final version = decoded is Map ? decoded['version'] : null;
     if (decoded is! Map<String, dynamic> ||
         decoded['app'] != 'broke_buddy' ||
-        (version != 2 && version != 3 && version != 4)) {
+        (version != 2 && version != 3 && version != 4 && version != 5)) {
       throw const LedgerException('backupInvalid');
     }
 
@@ -1875,6 +2427,13 @@ class LedgerService {
       final debtEntries = list('debtEntries');
       final chats = list('chatMessages');
       final settings = list('settings');
+      final templates = list('templates');
+      final recurringRules = list('recurringRules');
+      final recurringOccurrences = list('recurringOccurrences');
+      final savingsGoals = list('savingsGoals');
+      final savingsContributions = list('savingsContributions');
+      final trashSnapshots = list('trashSnapshots');
+      final previousSchedule = await db.getSetting('reminder_schedule_ids');
 
       await db.transaction(() async {
         await db.deleteAllData();
@@ -1980,6 +2539,13 @@ class LedgerService {
                   personId: d['personId'] as String,
                   direction: d['direction'] as String,
                   openedOn: d['openedOn'] as String,
+                  dueOn: Value(d['dueOn'] as String?),
+                  installmentAmount: Value(
+                    (d['installmentAmount'] as num?)?.toInt(),
+                  ),
+                  reminderDaysBefore: Value(
+                    (d['reminderDaysBefore'] as num?)?.toInt(),
+                  ),
                   note: Value(d['note'] as String? ?? ''),
                   createdAt: _dt(d['createdAt']) ?? now,
                   updatedAt: _dt(d['updatedAt']) ?? now,
@@ -2022,9 +2588,115 @@ class LedgerService {
                 ),
               );
         }
+        for (final t in templates) {
+          await db.into(db.entryTemplates).insert(
+                EntryTemplatesCompanion.insert(
+                  id: t['id'] as String,
+                  label: t['label'] as String,
+                  kind: t['kind'] as String,
+                  amount: (t['amount'] as num).toInt(),
+                  groupId: Value(t['groupId'] as String?),
+                  note: Value(t['note'] as String? ?? ''),
+                  pinnedAt: Value(_dt(t['pinnedAt'])),
+                  lastUsedAt: Value(_dt(t['lastUsedAt'])),
+                  createdAt: _dt(t['createdAt']) ?? now,
+                  updatedAt: _dt(t['updatedAt']) ?? now,
+                ),
+              );
+        }
+        for (final r in recurringRules) {
+          await db.into(db.recurringRules).insert(
+                RecurringRulesCompanion.insert(
+                  id: r['id'] as String,
+                  kind: r['kind'] as String,
+                  amount: (r['amount'] as num).toInt(),
+                  groupId: Value(r['groupId'] as String?),
+                  note: Value(r['note'] as String? ?? ''),
+                  frequency: r['frequency'] as String,
+                  startOn: r['startOn'] as String,
+                  endOn: Value(r['endOn'] as String?),
+                  nextDueOn: r['nextDueOn'] as String,
+                  mode: r['mode'] as String,
+                  reminderDaysBefore: Value(
+                    (r['reminderDaysBefore'] as num?)?.toInt(),
+                  ),
+                  pausedAt: Value(_dt(r['pausedAt'])),
+                  createdAt: _dt(r['createdAt']) ?? now,
+                  updatedAt: _dt(r['updatedAt']) ?? now,
+                ),
+              );
+        }
+        for (final o in recurringOccurrences) {
+          await db.into(db.recurringOccurrences).insert(
+                RecurringOccurrencesCompanion.insert(
+                  id: o['id'] as String,
+                  ruleId: o['ruleId'] as String,
+                  dueOn: o['dueOn'] as String,
+                  status: o['status'] as String,
+                  snapshot: Value(o['snapshot'] as String? ?? ''),
+                  entryId: Value(o['entryId'] as String?),
+                  chatMessageId: Value(o['chatMessageId'] as String?),
+                  createdAt: _dt(o['createdAt']) ?? now,
+                  updatedAt: _dt(o['updatedAt']) ?? now,
+                ),
+              );
+        }
+        for (final g in savingsGoals) {
+          await db.into(db.savingsGoals).insert(
+                SavingsGoalsCompanion.insert(
+                  id: g['id'] as String,
+                  name: g['name'] as String,
+                  targetAmount: (g['targetAmount'] as num).toInt(),
+                  targetDate: Value(g['targetDate'] as String?),
+                  iconKey: Value(g['iconKey'] as String?),
+                  colorValue: Value(
+                    (g['colorValue'] as num?)?.toInt() ?? 0xFF2F6B4F,
+                  ),
+                  note: Value(g['note'] as String? ?? ''),
+                  sortOrder: Value((g['sortOrder'] as num?)?.toInt() ?? 0),
+                  archivedAt: Value(_dt(g['archivedAt'])),
+                  createdAt: _dt(g['createdAt']) ?? now,
+                  updatedAt: _dt(g['updatedAt']) ?? now,
+                ),
+              );
+        }
+        for (final c in savingsContributions) {
+          await db.into(db.savingsContributions).insert(
+                SavingsContributionsCompanion.insert(
+                  id: c['id'] as String,
+                  goalId: c['goalId'] as String,
+                  kind: c['kind'] as String,
+                  amount: (c['amount'] as num).toInt(),
+                  occurredOn: c['occurredOn'] as String,
+                  note: Value(c['note'] as String? ?? ''),
+                  createdAt: _dt(c['createdAt']) ?? now,
+                  updatedAt: _dt(c['updatedAt']) ?? now,
+                ),
+              );
+        }
+        for (final t in trashSnapshots) {
+          await db.into(db.trashSnapshots).insert(
+                TrashSnapshotsCompanion.insert(
+                  entryId: t['entryId'] as String,
+                  linkedDebtJson: Value(t['linkedDebtJson'] as String?),
+                  createdAt: _dt(t['createdAt']) ?? now,
+                ),
+              );
+        }
         final seeded = await db.getSetting('seeded');
         if (seeded != 'true') {
           await db.upsertSetting('seeded', 'true');
+        }
+        // Preserve the device's currently scheduled notification ids so the
+        // next reminder resync cancels them even if the backup has reminders
+        // off (or is an older backup without a registry).
+        if (previousSchedule != null) {
+          final restoredSchedule =
+              await db.getSetting('reminder_schedule_ids');
+          await db.upsertSetting(
+            'reminder_schedule_ids',
+            _mergeReminderRegistry(previousSchedule, restoredSchedule),
+          );
         }
       });
     } on LedgerException {
@@ -2034,6 +2706,33 @@ class LedgerService {
     }
     await _ensureStarterCycleMigration();
     await ensureMonthlyPeriods();
+  }
+
+  String _mergeReminderRegistry(String? a, String? b) {
+    final ids = <int>{};
+    void addAll(String? raw) {
+      if (raw == null || raw.trim().isEmpty) return;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! List) return;
+        for (final item in decoded) {
+          if (item is int) {
+            ids.add(item);
+          } else if (item is num && item == item.roundToDouble()) {
+            ids.add(item.toInt());
+          } else if (item is String) {
+            final parsed = int.tryParse(item.trim());
+            if (parsed != null) ids.add(parsed);
+          }
+        }
+      } catch (_) {
+        // Ignore malformed registry entries.
+      }
+    }
+
+    addAll(a);
+    addAll(b);
+    return jsonEncode(ids.toList());
   }
 
   DateTime? _dt(dynamic value) {

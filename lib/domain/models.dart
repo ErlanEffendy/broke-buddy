@@ -293,6 +293,10 @@ class ReceiptItem {
   /// For expenses linked to a debt, the debt direction.
   final String? debtDirection;
 
+  /// UTC ISO timestamp set when the linked ledger entry is permanently
+  /// deleted, so the receipt keeps showing a Deleted status.
+  final String? deletedAt;
+
   /// Where the entry came from (`chat`, `form`, `widget`). Null on old
   /// receipts saved before this field existed.
   final String? source;
@@ -320,6 +324,7 @@ class ReceiptItem {
     this.personName,
     this.entryId,
     this.debtDirection,
+    this.deletedAt,
     this.source,
     this.attachments = const [],
     this.budgetAmount,
@@ -340,6 +345,7 @@ class ReceiptItem {
         'personName': personName,
         'entryId': entryId,
         'debtDirection': debtDirection,
+        'deletedAt': deletedAt,
         'source': source,
         'attachments': [for (final a in attachments) a.toJson()],
         'budgetAmount': budgetAmount,
@@ -362,6 +368,7 @@ class ReceiptItem {
       personName: json['personName'] as String?,
       entryId: json['entryId'] as String?,
       debtDirection: json['debtDirection'] as String?,
+      deletedAt: json['deletedAt'] as String?,
       source: json['source'] as String?,
       attachments: rawAttachments is List
           ? [

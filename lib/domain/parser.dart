@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
+import 'amount_expression.dart';
 import 'models.dart';
 
 const Uuid _uuid = Uuid();
@@ -132,12 +133,12 @@ LineOutcome parseChatLine(
         raw: raw,
       );
     }
-    final attempt = _parseAmountAt(incomeTokens, 0);
+    final attempt = parseLeadingAmountExpression(incomeTokens, start: 0);
     if (!attempt.isValid) {
       return FailedLine(
         ParseFailure(
           raw: raw,
-          code: attempt.status == _AmountStatus.invalid
+          code: attempt.status == AmountExpressionStatus.invalid
               ? ParseErrorCode.invalidAmount
               : ParseErrorCode.missingAmount,
           detail: incomeTokens.first,
@@ -222,12 +223,12 @@ LineOutcome parseChatLine(
   }
 
   // Default: expense. Amount must be the first token(s) after the date.
-  final amountAttempt = _parseAmountAt(rest, 0);
+  final amountAttempt = parseLeadingAmountExpression(rest, start: 0);
   if (!amountAttempt.isValid) {
     return FailedLine(
       ParseFailure(
         raw: raw,
-        code: amountAttempt.status == _AmountStatus.invalid
+        code: amountAttempt.status == AmountExpressionStatus.invalid
             ? ParseErrorCode.invalidAmount
             : ParseErrorCode.missingAmount,
         detail: rest.first,
@@ -273,17 +274,17 @@ LineOutcome _parseDebtLine({
     );
   }
 
-  _AmountAttempt? valid;
+  AmountExpressionResult? valid;
   var amountIndex = -1;
   var sawInvalid = false;
   for (var i = 0; i < rest.length; i++) {
-    final attempt = _parseAmountAt(rest, i);
+    final attempt = parseLeadingAmountExpression(rest, start: i);
     if (attempt.isValid) {
       valid = attempt;
       amountIndex = i;
       break;
     }
-    if (attempt.status == _AmountStatus.invalid) sawInvalid = true;
+    if (attempt.status == AmountExpressionStatus.invalid) sawInvalid = true;
   }
 
   if (valid == null || amountIndex < 0) {
@@ -335,17 +336,17 @@ LineOutcome _parseLinkedExpenseLine({
     );
   }
 
-  _AmountAttempt? valid;
+  AmountExpressionResult? valid;
   var amountIndex = -1;
   var sawInvalid = false;
   for (var i = 0; i < rest.length; i++) {
-    final attempt = _parseAmountAt(rest, i);
+    final attempt = parseLeadingAmountExpression(rest, start: i);
     if (attempt.isValid) {
       valid = attempt;
       amountIndex = i;
       break;
     }
-    if (attempt.status == _AmountStatus.invalid) sawInvalid = true;
+    if (attempt.status == AmountExpressionStatus.invalid) sawInvalid = true;
   }
 
   if (valid == null || amountIndex < 0) {
@@ -594,140 +595,4 @@ DateTime? _buildDate(int year, int month, int day) {
   final date = DateTime(year, month, day);
   if (date.year != year || date.month != month || date.day != day) return null;
   return date;
-}
-
-// ---------------------------------------------------------------------------
-// Amount parsing
-// ---------------------------------------------------------------------------
-
-enum _AmountStatus { none, invalid, valid }
-
-class _AmountAttempt {
-  final _AmountStatus status;
-  final int? amount;
-  final int consumed;
-
-  const _AmountAttempt._(this.status, this.amount, this.consumed);
-
-  const _AmountAttempt.valid(int amount, int consumed)
-      : this._(_AmountStatus.valid, amount, consumed);
-
-  const _AmountAttempt.invalid() : this._(_AmountStatus.invalid, null, 0);
-
-  const _AmountAttempt.none() : this._(_AmountStatus.none, null, 0);
-
-  bool get isValid => status == _AmountStatus.valid;
-}
-
-const Set<String> _suffixWords = {'k', 'rb', 'ribu', 'jt', 'juta', 'mio', 'm'};
-
-int _suffixMultiplier(String suffix) {
-  return switch (suffix) {
-    'rb' || 'ribu' || 'k' => 1000,
-    _ => 1000000,
-  };
-}
-
-_AmountAttempt _parseAmountAt(List<String> tokens, int index) {
-  if (index < 0 || index >= tokens.length) return const _AmountAttempt.none();
-
-  var rawToken = _cleanAmountToken(tokens[index]);
-  if (rawToken.isEmpty) return const _AmountAttempt.none();
-
-  var lower = rawToken.toLowerCase();
-  var consumed = 1;
-  String base;
-
-  if (lower == 'rp' || lower == 'rp.') {
-    if (index + 1 >= tokens.length) return const _AmountAttempt.invalid();
-    base = _cleanAmountToken(tokens[index + 1]);
-    consumed = 2;
-    if (base.toLowerCase().startsWith('rp')) {
-      return const _AmountAttempt.invalid();
-    }
-  } else if (lower.startsWith('rp')) {
-    base = rawToken.substring(2);
-    if (base.startsWith('.')) base = base.substring(1);
-    base = _cleanAmountToken(base);
-  } else {
-    base = rawToken;
-  }
-
-  if (base.isEmpty) {
-    return _looksLikeAmountToken(rawToken)
-        ? const _AmountAttempt.invalid()
-        : const _AmountAttempt.none();
-  }
-
-  final baseLower = base.toLowerCase();
-
-  // Attached suffix: 25k, 25rb, 1,5jt, 1.5jt, 2juta
-  final attached = RegExp(
-    r'^(\d+)(?:([.,])(\d{1,2}))?(ribu|rb|juta|jt|mio|k|m)$',
-  ).firstMatch(baseLower);
-  if (attached != null) {
-    final whole = int.parse(attached.group(1)!);
-    final fracRaw = attached.group(3);
-    final multiplier = _suffixMultiplier(attached.group(4)!);
-    var value = whole * multiplier;
-    if (fracRaw != null) {
-      final denominator = fracRaw.length == 1 ? 10 : 100;
-      value += (int.parse(fracRaw) * multiplier) ~/ denominator;
-    }
-    if (value <= 0) return const _AmountAttempt.invalid();
-    return _AmountAttempt.valid(value, consumed);
-  }
-
-  // A separated suffix word after the numeric token: "25 rb", "1,5 jt".
-  if (index + consumed < tokens.length) {
-    final nextWord = _normWord(tokens[index + consumed]);
-    if (_suffixWords.contains(nextWord)) {
-      final numeric = RegExp(r'^(\d+)(?:([.,])(\d{1,2}))?$').firstMatch(baseLower);
-      if (numeric != null) {
-        final whole = int.parse(numeric.group(1)!);
-        final fracRaw = numeric.group(3);
-        final multiplier = _suffixMultiplier(nextWord);
-        var value = whole * multiplier;
-        if (fracRaw != null) {
-          final denominator = fracRaw.length == 1 ? 10 : 100;
-          value += (int.parse(fracRaw) * multiplier) ~/ denominator;
-        }
-        if (value <= 0) return const _AmountAttempt.invalid();
-        return _AmountAttempt.valid(value, consumed + 1);
-      }
-      // "25.000 rb" is ambiguous/invalid rather than silently wrong.
-      if (_looksLikeAmountToken(baseLower)) {
-        return const _AmountAttempt.invalid();
-      }
-    }
-  }
-
-  // No suffix: plain digits or complete dot/comma thousands groups.
-  if (RegExp(r'^\d+$').hasMatch(baseLower)) {
-    final value = int.tryParse(baseLower);
-    if (value == null || value <= 0) return const _AmountAttempt.invalid();
-    return _AmountAttempt.valid(value, consumed);
-  }
-
-  final grouped = RegExp(r'^\d{1,3}([.,])\d{3}(?:\1\d{3})*$').firstMatch(baseLower);
-  if (grouped != null) {
-    final value = int.tryParse(baseLower.replaceAll(RegExp(r'[.,]'), ''));
-    if (value == null || value <= 0) return const _AmountAttempt.invalid();
-    return _AmountAttempt.valid(value, consumed);
-  }
-
-  return _looksLikeAmountToken(rawToken)
-      ? const _AmountAttempt.invalid()
-      : const _AmountAttempt.none();
-}
-
-String _cleanAmountToken(String token) {
-  return token.replaceAll(RegExp(r'^[\(\[\{]+|[\)\]\},;:!?]+$'), '');
-}
-
-bool _looksLikeAmountToken(String token) {
-  final lower = token.toLowerCase();
-  return RegExp(r'^\d').hasMatch(lower) ||
-      lower.startsWith('rp') ||
-      lower.startsWith('+');
 }
