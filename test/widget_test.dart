@@ -1045,6 +1045,38 @@ void main() {
     );
   });
 
+  appTest('widget quick add shows Widget badges in chat and logs',
+      (tester, h) async {
+    final food =
+        (await h.service.allGroups()).firstWhere((g) => g.name == 'Food');
+    await h.service.saveWidgetQuickAdd(
+      type: EntryType.expense,
+      amount: 16000,
+      groupId: food.id,
+    );
+    await tester.pumpAndSettle();
+
+    // Chat receipt card has the Widget badge.
+    expect(find.text('Widget'), findsOneWidget);
+    expect(find.text('-Rp16.000'), findsWidgets);
+
+    // Group detail entry row shows the Widget badge.
+    await tester.tap(find.text('Groups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Food'));
+    await tester.pumpAndSettle();
+    expect(find.text('Widget'), findsOneWidget);
+    expect(find.text('-Rp16.000'), findsWidgets);
+
+    // Summary entry row shows the Widget badge.
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Summary'));
+    await tester.pumpAndSettle();
+    expect(find.text('Widget'), findsOneWidget);
+    expect(find.text('-Rp16.000'), findsWidgets);
+  });
+
   testWidgets('splash shows logo and app name before the main shell',
       (tester) async {
     await tester.pumpWidget(

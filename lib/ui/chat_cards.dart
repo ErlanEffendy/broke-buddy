@@ -868,6 +868,16 @@ class _ReceiptRow extends StatelessWidget {
                             color: AppColors.ink2,
                           ),
                         ),
+                      if (item.source == entrySourceWidget)
+                        Pill(
+                          label: s.entrySourceWidget,
+                          foreground: AppColors.blue,
+                          background: AppColors.sugar,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                        ),
                       if (deleted)
                         Pill(
                           label: s.chatReceiptDeleted,

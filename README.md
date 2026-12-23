@@ -21,6 +21,7 @@ Broke Buddy replaces messy monthly notes with **periodic expense groups**, optio
 - **Summary** — arbitrary date range with presets, all-time, or a custom range; income, expenses, **gross flow** (Arus kotor — only the unpaid portion of debt-linked expenses is excluded, so partial/full payments count in), net flow, spending by group, entries (sortable newest/oldest/largest), and current debt totals. Filters live behind the tune icon in a top-down panel and persist across restarts until changed or reset.
 - **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules. Filters live behind the tune icon in a top-down panel and persist across restarts: date range (Today, 7 days, 30 days, This month, Last month, All time, Custom), direction (All / I owe / Owed to me), status (Active / Paid / All), and sort (largest/smallest balance, newest/oldest activity, name A–Z). Date ranges use **as-of-end balances**: Active is the outstanding balance as of the range's end date, and Paid means settled during the range; debt detail history follows the same cutoff.
 - **Deleted chat receipts** — soft-deleting an entry from Summary or Group detail marks its chat receipt row with `Dihapus` / `Deleted` (muted strikethrough amount) live; legacy receipts fall back to matching by chat message + snapshot fields.
+- **Android home-screen widget** — resizable quick-add widget with a single cycling Expense/Income button, `◀ group ▶` selector for active groups, pending amount display, `+1k` / `+5k` / `+10k` / `+50k` buttons, Reset, and Catat. Saves through the same `LedgerService` rules via a cached headless Flutter engine, appends a receipt card to Chat automatically, and shows a `Widget` badge on receipts, Group detail entries, and Summary entries. The app syncs active groups and widget labels over a method channel; open the app once after installing so the widget has groups to choose from.
 - **Bilingual UI** — Bahasa Indonesia and English, following the device or overridden in Settings. Parser commands/aliases accept both languages.
 - **Backup** — share a JSON backup (full restore; format v4, accepts v2/v3 backups too), share CSV entries, or restore from a JSON file. Attachments are embedded as base64 in JSON backups so restores stay complete. Files are generated on-device and only leave through the OS share sheet you choose.
 - **Design** — Hallmark redesign in the **Hum** theme: pear-yellow field figures, cream grained paper, torn sheet edges and tape, card-stock controls that press down, blue links, mint growth, a custom cut-paper character logo, and Chillax type throughout. The logo appears in the Chat header, Settings, Android launcher/adaptive icons, Windows app icon, the Android launch screen, and the in-app splash with the **Broke Buddy** wordmark.
@@ -90,14 +91,15 @@ The parser (`lib/domain/parser.dart`), period math, and debt math are pure Dart 
 
 ```text
 lib/
-  main.dart                 app bootstrap, DB seeding, locale data
-  app.dart                  MaterialApp, theme, locale override
+  main.dart                 app bootstrap, DB seeding, widget background entrypoint
+  app.dart                  MaterialApp, theme, locale override, widget sync bridge
   core/                     date keys, money/date formatters
   data/
     database.dart           Drift tables + queries (+ database.g.dart)
     ledger_service.dart     seeding, periods, validation, savings, backup
     attachment_store.dart   local attachments directory helper
     attachment_processor.dart pick + compress (isolate) + copy attachments
+    widget_bridge.dart      syncs active groups + labels to the Android widget
   domain/
     models.dart             entry drafts, attachments, validation issues, receipts
     parser.dart             deterministic chat grammar
@@ -115,8 +117,13 @@ lib/
     filter_panel.dart       shared top-down filter panel + date range presets
     attachment_view.dart    attachment thumbnails/chips + image preview page
     splash_screen.dart      branded splash with logo + Broke Buddy wordmark
+    widget_sync.dart        pushes groups + labels to the Android widget
     expense_debt.dart       live linked-debt status pills and lookup helpers
     ...                     screens and feature sheets
+android/app/src/main/kotlin/.../
+  BrokeBuddyWidgetProvider.kt  RemoteViews widget state + button handlers
+  WidgetSaveEngine.kt          cached headless Flutter engine for widget saves
+  MainActivity.kt              Flutter activity + group sync method channel
 assets/
   branding/app_logo.png     cropped cut-paper logo used in-app and for icons
   icons/groups/*.svg        bundled group icon set

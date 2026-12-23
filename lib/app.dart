@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'data/widget_bridge.dart';
 import 'state/providers.dart';
 import 'ui/hum.dart';
 import 'ui/shell.dart';
 import 'ui/splash_screen.dart';
 import 'ui/theme.dart';
+import 'ui/widget_sync.dart';
 
 class BrokeBuddyApp extends ConsumerStatefulWidget {
   const BrokeBuddyApp({super.key});
@@ -36,6 +38,19 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
           .read(ledgerServiceProvider)
           .ensureMonthlyPeriods()
           .catchError((_) {});
+      WidgetBridge.consumeWidgetChanges().then((changed) {
+        if (!changed || !mounted) return;
+        // Widget saves happen on a separate SQLite connection in the headless
+        // engine; re-subscribe streams so Chat/Groups/Summary stay in sync.
+        ref.invalidate(periodsProvider);
+        ref.invalidate(ledgerEntriesProvider);
+        ref.invalidate(allLedgerEntriesProvider);
+        ref.invalidate(chatMessagesProvider);
+        ref.invalidate(entryAttachmentsProvider);
+        ref.invalidate(peopleProvider);
+        ref.invalidate(debtsProvider);
+        ref.invalidate(debtLedgerEntriesProvider);
+      }).catchError((_) {});
     }
   }
 
@@ -54,7 +69,9 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) => HumBackdrop(child: child ?? const SizedBox.shrink()),
-      home: const SplashGate(child: AppShell()),
+      home: const WidgetSyncBridge(
+        child: SplashGate(child: AppShell()),
+      ),
     );
   }
 }

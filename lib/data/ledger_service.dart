@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
+import '../domain/chat_payload.dart';
 import '../domain/filter_state.dart';
 import '../domain/group_icons.dart';
 import '../domain/models.dart';
@@ -22,6 +23,8 @@ const String chatKindDraft = 'draft';
 const String chatKindReceipt = 'receipt';
 const String chatKindParseError = 'parse_error';
 const String chatKindText = 'text';
+
+const String entrySourceWidget = 'widget';
 
 const String chatRoleUser = 'user';
 const String chatRoleBuddy = 'buddy';
@@ -878,6 +881,37 @@ class LedgerService {
     );
   }
 
+  /// Saves an expense/income created from the Android home-screen widget and
+  /// appends the matching receipt card to Chat.
+  Future<ReceiptItem> saveWidgetQuickAdd({
+    required EntryType type,
+    required int amount,
+    String? groupId,
+  }) async {
+    if (type != EntryType.expense && type != EntryType.income) {
+      throw const LedgerException('invalidDraft');
+    }
+    if (amount <= 0 || amount > _maxAmount) {
+      throw const LedgerException('invalidDraft', detail: 'amountInvalid');
+    }
+    final draft = EntryDraft(
+      id: _uuid.v4(),
+      type: type,
+      amount: amount,
+      occurredOn: todayKey,
+      groupId: type == EntryType.expense ? groupId : null,
+      note: '',
+      source: entrySourceWidget,
+    );
+    final receipts = await saveDrafts([draft]);
+    final receipt = receipts.single;
+    await appendBuddyMessage(
+      kind: chatKindReceipt,
+      payload: ChatReceiptPayload(items: [receipt]).encode(),
+    );
+    return receipt;
+  }
+
   Future<List<ValidatedDraft>> validateDrafts(List<EntryDraft> drafts) async {
     final result = <ValidatedDraft>[];
     for (final draft in drafts) {
@@ -1122,6 +1156,7 @@ class LedgerService {
         personName: saved.personName,
         entryId: saved.entryId,
         debtDirection: saved.debtDirection,
+        source: draft.source,
         attachments: draft.attachments,
         budgetAmount: period?.budgetAmount,
         periodSpent: spent,
@@ -1135,6 +1170,8 @@ class LedgerService {
         amount: draft.amount,
         occurredOn: draft.occurredOn,
         note: draft.note.trim(),
+        entryId: saved.entryId,
+        source: draft.source,
       );
     }
     return ReceiptItem(
@@ -1143,6 +1180,7 @@ class LedgerService {
       occurredOn: draft.occurredOn,
       note: draft.note.trim(),
       personName: saved.personName,
+      source: draft.source,
       balanceAfter: saved.debtId == null ? null : await _debtBalance(saved.debtId!),
     );
   }

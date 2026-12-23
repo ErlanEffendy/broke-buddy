@@ -293,6 +293,10 @@ class ReceiptItem {
   /// For expenses linked to a debt, the debt direction.
   final String? debtDirection;
 
+  /// Where the entry came from (`chat`, `form`, `widget`). Null on old
+  /// receipts saved before this field existed.
+  final String? source;
+
   /// Attachments saved with the entry.
   final List<AttachmentInfo> attachments;
 
@@ -316,6 +320,7 @@ class ReceiptItem {
     this.personName,
     this.entryId,
     this.debtDirection,
+    this.source,
     this.attachments = const [],
     this.budgetAmount,
     this.periodSpent,
@@ -335,6 +340,7 @@ class ReceiptItem {
         'personName': personName,
         'entryId': entryId,
         'debtDirection': debtDirection,
+        'source': source,
         'attachments': [for (final a in attachments) a.toJson()],
         'budgetAmount': budgetAmount,
         'periodSpent': periodSpent,
@@ -356,6 +362,7 @@ class ReceiptItem {
       personName: json['personName'] as String?,
       entryId: json['entryId'] as String?,
       debtDirection: json['debtDirection'] as String?,
+      source: json['source'] as String?,
       attachments: rawAttachments is List
           ? [
               for (final item in rawAttachments)

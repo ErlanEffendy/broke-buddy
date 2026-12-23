@@ -55,6 +55,19 @@ abstract class AppStrings {
   String get chatLoadEarlier;
   String get chatAttachTooltip;
   String chatExampleExpense(String groupTerm);
+
+  // Widget
+  String get entrySourceWidget;
+  String get widgetExpenseLabel;
+  String get widgetIncomeLabel;
+  String get widgetResetLabel;
+  String get widgetSaveLabel;
+  String get widgetSavedStatus;
+  String get widgetSavingStatus;
+  String get widgetFailedStatus;
+  String get widgetNoAmountStatus;
+  String get widgetOpenAppStatus;
+  String get widgetNoGroupsStatus;
   String get chatExampleIncome;
   String get chatExampleBorrow;
   String get chatReceiptIncomeTitle;
@@ -418,6 +431,30 @@ class IdStrings extends AppStrings {
   String get chatLoadEarlier => 'Muat pesan lama';
   @override
   String get chatAttachTooltip => 'Lampirkan foto atau file';
+
+  // Widget
+  @override
+  String get entrySourceWidget => 'Widget';
+  @override
+  String get widgetExpenseLabel => 'Pengeluaran';
+  @override
+  String get widgetIncomeLabel => 'Pemasukan';
+  @override
+  String get widgetResetLabel => 'Reset';
+  @override
+  String get widgetSaveLabel => 'Catat';
+  @override
+  String get widgetSavedStatus => 'Tersimpan';
+  @override
+  String get widgetSavingStatus => 'Menyimpan…';
+  @override
+  String get widgetFailedStatus => 'Gagal';
+  @override
+  String get widgetNoAmountStatus => 'Isi nominal dulu';
+  @override
+  String get widgetOpenAppStatus => 'Buka aplikasi dulu';
+  @override
+  String get widgetNoGroupsStatus => 'Belum ada grup';
   @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm nasi padang';
   @override
@@ -1123,6 +1160,30 @@ class EnStrings extends AppStrings {
   String get chatLoadEarlier => 'Load earlier messages';
   @override
   String get chatAttachTooltip => 'Attach photo or file';
+
+  // Widget
+  @override
+  String get entrySourceWidget => 'Widget';
+  @override
+  String get widgetExpenseLabel => 'Expense';
+  @override
+  String get widgetIncomeLabel => 'Income';
+  @override
+  String get widgetResetLabel => 'Reset';
+  @override
+  String get widgetSaveLabel => 'Save';
+  @override
+  String get widgetSavedStatus => 'Saved';
+  @override
+  String get widgetSavingStatus => 'Saving…';
+  @override
+  String get widgetFailedStatus => 'Failed';
+  @override
+  String get widgetNoAmountStatus => 'Add amount first';
+  @override
+  String get widgetOpenAppStatus => 'Open the app first';
+  @override
+  String get widgetNoGroupsStatus => 'No groups yet';
   @override
   String chatExampleExpense(String groupTerm) => '25rb $groupTerm lunch';
   @override

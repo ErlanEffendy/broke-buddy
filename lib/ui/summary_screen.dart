@@ -840,6 +840,16 @@ class _SummaryEntryRow extends StatelessWidget {
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
+                      if (entry.source == entrySourceWidget)
+                        Pill(
+                          label: s.entrySourceWidget,
+                          foreground: AppColors.blue,
+                          background: AppColors.sugar,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                        ),
                     ],
                   ),
                   if (debtStatus != null) ...[

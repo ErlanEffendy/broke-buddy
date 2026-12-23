@@ -5,6 +5,7 @@ import 'package:broke_buddy/core/date_keys.dart';
 import 'package:broke_buddy/data/attachment_store.dart';
 import 'package:broke_buddy/data/database.dart';
 import 'package:broke_buddy/data/ledger_service.dart';
+import 'package:broke_buddy/domain/chat_payload.dart';
 import 'package:broke_buddy/domain/filter_state.dart';
 import 'package:broke_buddy/domain/group_icons.dart';
 import 'package:broke_buddy/domain/models.dart';
@@ -1166,6 +1167,66 @@ void main() {
     final badDebts = await service.loadDebtsFilter();
     expect(badDebts.datePreset, DateRangePreset.allTime);
     expect(badDebts.sort, DebtSort.largest);
+  });
+
+  test('widget quick add saves entry and appends widget receipt to chat',
+      () async {
+    final food = groupByName(await service.allGroups(), 'Makan');
+    final expense = await service.saveWidgetQuickAdd(
+      type: EntryType.expense,
+      amount: 16000,
+      groupId: food.id,
+    );
+    expect(expense.type, EntryType.expense);
+    expect(expense.source, entrySourceWidget);
+    expect(expense.groupName, 'Makan');
+    expect(expense.amount, 16000);
+
+    final entries = await db.select(db.ledgerEntries).get();
+    expect(entries.length, 1);
+    expect(entries.single.source, entrySourceWidget);
+    expect(entries.single.amount, 16000);
+
+    var chats = await db.select(db.chatMessages).get();
+    expect(chats.length, 1);
+    expect(chats.single.kind, chatKindReceipt);
+    expect(chats.single.role, chatRoleBuddy);
+    var payload = ChatReceiptPayload.decode(chats.single.payload);
+    expect(payload.items.single.amount, 16000);
+    expect(payload.items.single.source, entrySourceWidget);
+
+    final income = await service.saveWidgetQuickAdd(
+      type: EntryType.income,
+      amount: 50000,
+    );
+    expect(income.type, EntryType.income);
+    expect(income.source, entrySourceWidget);
+    expect(income.groupName, isNull);
+
+    final allEntries = await db.select(db.ledgerEntries).get();
+    expect(allEntries.length, 2);
+    expect(
+      allEntries.any((e) =>
+          e.kind == 'income' &&
+          e.source == entrySourceWidget &&
+          e.amount == 50000),
+      isTrue,
+    );
+    chats = await db.select(db.chatMessages).get();
+    expect(chats.length, 2);
+    expect(
+      chats.map((m) => ChatReceiptPayload.decode(m.payload).items.single.source),
+      everyElement(entrySourceWidget),
+    );
+
+    await expectLater(
+      service.saveWidgetQuickAdd(
+        type: EntryType.expense,
+        amount: 1000,
+        groupId: null,
+      ),
+      throwsA(isA<LedgerException>()),
+    );
   });
 
   test('unpaid linked expense and debt entry can be deleted independently',
