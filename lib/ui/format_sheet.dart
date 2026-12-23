@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database.dart';
+import '../domain/parser.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_aliases.dart';
 import '../l10n/strings_templates.dart';
+import '../state/providers.dart';
 import 'group_helpers.dart';
 import 'hum.dart';
 import 'theme.dart';
@@ -29,7 +33,7 @@ Future<void> showFormatSheet(
   );
 }
 
-class _FormatSheet extends StatelessWidget {
+class _FormatSheet extends ConsumerWidget {
   final List<ExpenseGroup> groups;
   final List<GroupAlias> aliases;
   final ValueChanged<String> onPick;
@@ -41,13 +45,21 @@ class _FormatSheet extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = context.s;
     final tS = context.tS;
+    final alS = context.alS;
+    final palette = context.hum;
     final theme = Theme.of(context);
-    final activeGroups =
-        groups.where((g) => g.archivedAt == null).toList()
-          ..sort((a, b) => b.sortOrder.compareTo(a.sortOrder));
+    final people =
+        ref.watch(peopleProvider).valueOrNull ?? const <Person>[];
+    final personAliases =
+        ref.watch(personAliasesProvider).valueOrNull ?? const <PersonAlias>[];
+    final sortedPeople = [...people]..sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    final activeGroups = groups.where((g) => g.archivedAt == null).toList()
+      ..sort((a, b) => b.sortOrder.compareTo(a.sortOrder));
     final firstGroup = activeGroups.isEmpty ? null : activeGroups.first;
     final groupTerm = firstGroup == null
         ? tS.defaultGroupTerm
@@ -55,8 +67,7 @@ class _FormatSheet extends StatelessWidget {
     final expenseExample = '25rb $groupTerm ${s.formatExampleNote}';
     final sumExpressionExample =
         '25rb + 10rb $groupTerm ${s.formatExampleNote}';
-    final splitExpressionExample =
-        '90rb / 3 $groupTerm ${s.formatExampleNote}';
+    final splitExpressionExample = '90rb / 3 $groupTerm ${s.formatExampleNote}';
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -65,10 +76,7 @@ class _FormatSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SheetHeader(
-            title: s.formatTitle,
-            subtitle: s.formatSubtitle,
-          ),
+          SheetHeader(title: s.formatTitle, subtitle: s.formatSubtitle),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -78,7 +86,7 @@ class _FormatSheet extends StatelessWidget {
                   _label(context, s.formatFormulaLabel),
                   const SizedBox(height: 8),
                   PaperSurface(
-                    color: AppColors.ink,
+                    color: palette.ink,
                     borderRadius: BorderRadius.circular(16),
                     seed: 41,
                     grain: 1,
@@ -88,8 +96,8 @@ class _FormatSheet extends StatelessWidget {
                         width: double.infinity,
                         child: Text(
                           s.formatFormula,
-                          style: const TextStyle(
-                            color: AppColors.paper,
+                          style: TextStyle(
+                            color: palette.paper,
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                             height: 1.5,
@@ -170,8 +178,9 @@ class _FormatSheet extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     tS.formatExpressionsBody,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.muted),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: palette.muted,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   _ExampleTile(
@@ -192,8 +201,9 @@ class _FormatSheet extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     s.formatDatesBody,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.muted),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: palette.muted,
+                    ),
                   ),
                   const SizedBox(height: 22),
                   _label(context, s.formatGroupsTitle),
@@ -201,13 +211,14 @@ class _FormatSheet extends StatelessWidget {
                   if (activeGroups.isEmpty)
                     Text(
                       s.formatGroupsEmpty,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: AppColors.muted),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: palette.muted,
+                      ),
                     )
                   else
                     Container(
                       decoration: BoxDecoration(
-                        color: AppColors.card,
+                        color: palette.card,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
@@ -216,9 +227,47 @@ class _FormatSheet extends StatelessWidget {
                             if (i > 0) const Divider(height: 1),
                             _FormatGroupRow(
                               group: activeGroups[i],
-                              aliases:
-                                  aliasesForGroup(activeGroups[i].id, aliases),
+                              aliases: aliasesForGroup(
+                                activeGroups[i].id,
+                                aliases,
+                              ),
                               onPick: onPick,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 22),
+                  _label(context, alS.formatPeopleTitle),
+                  const SizedBox(height: 6),
+                  Text(
+                    alS.formatPeopleHint,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: palette.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (sortedPeople.isEmpty)
+                    Text(
+                      alS.formatPeopleEmpty,
+                      style: theme.textTheme.bodySmall,
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: palette.card,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < sortedPeople.length; i++) ...[
+                            if (i > 0) const Divider(height: 1),
+                            _FormatPersonRow(
+                              person: sortedPeople[i],
+                              aliases: _personAliasesFor(
+                                sortedPeople[i],
+                                personAliases,
+                              ),
                             ),
                           ],
                         ],
@@ -228,20 +277,23 @@ class _FormatSheet extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.sandSoft,
+                      color: palette.sandSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline_rounded,
-                            size: 19, color: AppColors.ink2),
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 19,
+                          color: palette.ink2,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             s.formatOneLine,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.ink2,
+                              color: palette.ink2,
                             ),
                           ),
                         ),
@@ -273,26 +325,27 @@ class _CodeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.paper2,
+        color: palette.paper2,
         borderRadius: BorderRadius.circular(8),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: AppColors.edge,
-            offset: Offset(0, 2),
+            color: palette.edge,
+            offset: const Offset(0, 2),
             blurRadius: 0,
           ),
         ],
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'monospace',
           fontWeight: FontWeight.w600,
           fontSize: 13,
-          color: AppColors.ink,
+          color: palette.ink,
         ),
       ),
     );
@@ -313,10 +366,11 @@ class _ExampleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: 0.5,
@@ -329,11 +383,11 @@ class _ExampleTile extends StatelessWidget {
               children: [
                 Text(
                   code,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -342,12 +396,69 @@ class _ExampleTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          const Icon(Icons.north_west_rounded,
-              size: 17, color: AppColors.muted),
+          Icon(Icons.north_west_rounded, size: 17, color: palette.muted),
         ],
       ),
     );
   }
+}
+
+class _FormatPersonRow extends StatelessWidget {
+  final Person person;
+  final List<String> aliases;
+
+  const _FormatPersonRow({required this.person, required this.aliases});
+
+  @override
+  Widget build(BuildContext context) {
+    final alS = context.alS;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GroupMark(name: person.name, size: 38),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(person.name, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 6),
+                if (aliases.isEmpty)
+                  Text(
+                    alS.formatPersonNameOnly,
+                    style: theme.textTheme.bodySmall,
+                  )
+                else
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final alias in aliases) _AliasChip(text: alias),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<String> _personAliasesFor(Person person, List<PersonAlias> allAliases) {
+  final canonical = normalizeAlias(person.name);
+  final result = allAliases
+      .where((a) => a.personId == person.id && a.alias != canonical)
+      .map((a) => a.alias)
+      .toList();
+  result.sort((a, b) {
+    final byLength = a.length.compareTo(b.length);
+    return byLength != 0 ? byLength : a.compareTo(b);
+  });
+  return result;
 }
 
 class _FormatGroupRow extends StatelessWidget {
@@ -363,6 +474,7 @@ class _FormatGroupRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final primaryTerm = chatTermForGroup(group, aliases);
     final otherTerms = aliases
         .map((a) => a.alias)
@@ -403,10 +515,13 @@ class _FormatGroupRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: Icon(Icons.north_west_rounded,
-                  size: 16, color: AppColors.muted),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.north_west_rounded,
+                size: 16,
+                color: palette.muted,
+              ),
             ),
           ],
         ),
@@ -422,10 +537,11 @@ class _AliasChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: strong ? AppColors.pear : AppColors.paper2,
+        color: strong ? palette.pear : palette.paper2,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -434,7 +550,7 @@ class _AliasChip extends StatelessWidget {
           fontFamily: 'monospace',
           fontSize: 12,
           fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
-          color: AppColors.ink,
+          color: palette.ink,
         ),
       ),
     );

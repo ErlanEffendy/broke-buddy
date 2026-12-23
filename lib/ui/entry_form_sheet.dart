@@ -29,7 +29,11 @@ class EntryFormResult {
   final bool addAnother;
   final bool delete;
 
-  const EntryFormResult._({this.draft, this.addAnother = false, this.delete = false});
+  const EntryFormResult._({
+    this.draft,
+    this.addAnother = false,
+    this.delete = false,
+  });
 
   factory EntryFormResult.save(EntryDraft draft, {bool addAnother = false}) =>
       EntryFormResult._(draft: draft, addAnother: addAnother);
@@ -129,9 +133,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     final service = ref.read(ledgerServiceProvider);
     _attachmentStore = ref.read(attachmentStoreProvider);
     _type = draft?.type ?? widget.initialType;
-    _occurredOn = draft?.occurredOn ??
-        widget.initialOccurredOn ??
-        service.todayKey;
+    _occurredOn =
+        draft?.occurredOn ?? widget.initialOccurredOn ?? service.todayKey;
     _groupId = draft?.groupId ?? widget.initialGroupId;
     _debtDirection = draft != null && draft.hasDebtLink
         ? draft.debtDirection
@@ -159,7 +162,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     final keep = _submitted
         ? {for (final attachment in _attachments) attachment.relativePath}
         : const <String>{};
-    final orphaned = _pickedPaths.where((path) => !keep.contains(path)).toList();
+    final orphaned = _pickedPaths
+        .where((path) => !keep.contains(path))
+        .toList();
     if (orphaned.isNotEmpty) {
       unawaited(_attachmentStore.deleteAll(orphaned));
     }
@@ -176,7 +181,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   void _applyTemplate(EntryTemplate template) {
     final type = entryTypeFromKey(template.kind);
     if (type == null || type.isDebt) return;
-    final groups = ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final groups =
+        ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     if (type.isExpense) {
       final group = _findGroup(groups, template.groupId);
       if (group == null || group.archivedAt != null) return;
@@ -225,8 +231,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
       if (!mounted) return;
       setState(() {
         _pickingAttachment = false;
-        if (picked != null &&
-            _attachments.length < maxAttachmentsPerEntry) {
+        if (picked != null && _attachments.length < maxAttachmentsPerEntry) {
           _attachments = [..._attachments, picked];
           _pickedPaths.add(picked.relativePath);
           _issues = const [];
@@ -262,9 +267,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
   }
 
   Future<void> _pickGroup() async {
-    final groups = (ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[])
-        .where((g) => g.archivedAt == null || g.id == _groupId)
-        .toList();
+    final groups =
+        (ref.read(groupsProvider).valueOrNull ?? const <ExpenseGroup>[])
+            .where((g) => g.archivedAt == null || g.id == _groupId)
+            .toList();
     if (groups.isEmpty) {
       showAppSnack(context, context.s.groupEmptyBody);
       return;
@@ -309,8 +315,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     });
     final parsed = evaluateAmountExpression(_amountController.text);
     final draft = _buildDraft(parsed ?? 0);
-    final validated =
-        await ref.read(ledgerServiceProvider).validateDraft(draft);
+    final validated = await ref
+        .read(ledgerServiceProvider)
+        .validateDraft(draft);
     if (!mounted) return;
     if (!validated.isValid) {
       setState(() {
@@ -402,9 +409,12 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     final s = context.s;
     final tS = context.tS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
-    final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
-    final periods = ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
+    final groups =
+        ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final periods =
+        ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
     final people = ref.watch(peopleProvider).valueOrNull ?? const <Person>[];
     final debtStatuses = watchExpenseDebtStatuses(ref);
     final existingStatus = widget.initialDraft == null
@@ -420,11 +430,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     if (_type.isExpense && selectedGroup != null) {
       final covering = _coveringPeriod(periods, selectedGroup, _occurredOn);
       if (covering != null) {
-        periodLine = s.periodHint(formatPeriodLabel(
-          covering.startDate,
-          covering.endDate,
-          locale,
-        ));
+        periodLine = s.periodHint(
+          formatPeriodLabel(covering.startDate, covering.endDate, locale),
+        );
       } else if (selectedGroup.scheduleType == 'monthly') {
         final anchorKey = selectedGroup.cycleStartDate;
         final range = anchorKey != null && isDateKeyValid(anchorKey)
@@ -445,7 +453,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
       }
     }
 
-    final title = widget.sheetTitle ??
+    final title =
+        widget.sheetTitle ??
         (widget.initialDraft == null ? s.formNewTitle : s.formEditTitle);
 
     return Column(
@@ -470,8 +479,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       children: [
                         Pill(
                           label: s.entryTypeLabel(_type.key),
-                          foreground: AppColors.paper,
-                          background: AppColors.ink,
+                          foreground: palette.paper,
+                          background: palette.ink,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 9,
@@ -539,7 +548,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                     child: Text(
                       formatRupiah(amountPreview),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.mintDeep,
+                        color: palette.mintDeep,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -551,9 +560,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                   _PickerField(
                     key: const Key('entry_group_picker'),
                     onTap: _pickGroup,
-                    icon: selectedGroup == null
-                        ? Icons.folder_outlined
-                        : null,
+                    icon: selectedGroup == null ? Icons.folder_outlined : null,
                     leading: selectedGroup == null
                         ? null
                         : GroupMark(
@@ -571,8 +578,11 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       padding: const EdgeInsets.only(top: 8, left: 4),
                       child: Row(
                         children: [
-                          const Icon(Icons.date_range_rounded,
-                              size: 15, color: AppColors.muted),
+                          Icon(
+                            Icons.date_range_rounded,
+                            size: 15,
+                            color: palette.muted,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -589,14 +599,18 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.error_outline_rounded,
-                              size: 15, color: AppColors.danger),
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 15,
+                            color: palette.danger,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               s.periodMissingHint,
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.danger),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: palette.danger,
+                              ),
                             ),
                           ),
                         ],
@@ -615,9 +629,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         onTap: debtLocked
                             ? null
                             : () => setState(() {
-                                  _debtDirection = null;
-                                  _issues = const [];
-                                }),
+                                _debtDirection = null;
+                                _issues = const [];
+                              }),
                       ),
                       HumSelectPill(
                         label: s.formDebtIOwe,
@@ -625,9 +639,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         onTap: debtLocked
                             ? null
                             : () => setState(() {
-                                  _debtDirection = DebtKeys.iOwe;
-                                  _issues = const [];
-                                }),
+                                _debtDirection = DebtKeys.iOwe;
+                                _issues = const [];
+                              }),
                       ),
                       HumSelectPill(
                         label: s.formDebtOwedToMe,
@@ -635,9 +649,9 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         onTap: debtLocked
                             ? null
                             : () => setState(() {
-                                  _debtDirection = DebtKeys.owedToMe;
-                                  _issues = const [];
-                                }),
+                                _debtDirection = DebtKeys.owedToMe;
+                                _issues = const [];
+                              }),
                       ),
                     ],
                   ),
@@ -646,6 +660,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       people: people,
                       enabled: !debtLocked,
                       theme: theme,
+                      palette: palette,
                     ),
                   if (existingStatus != null && _debtDirection != null) ...[
                     const SizedBox(height: 12),
@@ -655,14 +670,19 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       Text(
                         s.formDebtLockedHint,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.amberInk,
+                          color: palette.amberInk,
                         ),
                       ),
                     ],
                   ],
                 ],
                 if (_type.isDebt)
-                  ..._personFields(people: people, enabled: true, theme: theme),
+                  ..._personFields(
+                    people: people,
+                    enabled: true,
+                    theme: theme,
+                    palette: palette,
+                  ),
                 if (_type.isExpense) ...[
                   const SizedBox(height: 18),
                   _FieldLabel(s.formAttachmentsLabel),
@@ -673,7 +693,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         key: const Key('entry_add_photo'),
                         icon: Icons.photo_camera_outlined,
                         label: s.formAttachmentAddPhoto,
-                        onTap: (_busy ||
+                        onTap:
+                            (_busy ||
                                 _pickingAttachment ||
                                 _attachments.length >= maxAttachmentsPerEntry)
                             ? null
@@ -684,7 +705,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         key: const Key('entry_add_file'),
                         icon: Icons.attach_file_rounded,
                         label: s.formAttachmentAddFile,
-                        onTap: (_busy ||
+                        onTap:
+                            (_busy ||
                                 _pickingAttachment ||
                                 _attachments.length >= maxAttachmentsPerEntry)
                             ? null
@@ -715,10 +737,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                       onRemove: (_busy || _pickingAttachment)
                           ? null
                           : (attachment) => setState(() {
-                                _attachments = _attachments
-                                    .where((a) => a.id != attachment.id)
-                                    .toList();
-                              }),
+                              _attachments = _attachments
+                                  .where((a) => a.id != attachment.id)
+                                  .toList();
+                            }),
                     ),
                   ],
                   if (_attachments.length >= maxAttachmentsPerEntry) ...[
@@ -755,7 +777,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         !_templateLabelEdited &&
                         _templateLabelController.text !=
                             _noteController.text.trim()) {
-                      _templateLabelController.text = _noteController.text.trim();
+                      _templateLabelController.text = _noteController.text
+                          .trim();
                     }
                     _clearIssues();
                   },
@@ -778,10 +801,10 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                                 : Icons.check_box_outline_blank_rounded,
                             size: 22,
                             color: _busy
-                                ? AppColors.muted
+                                ? palette.muted
                                 : _saveAsTemplate
-                                    ? AppColors.ink
-                                    : AppColors.ink2,
+                                ? palette.ink
+                                : palette.ink2,
                           ),
                           const SizedBox(width: 9),
                           Expanded(
@@ -789,7 +812,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                               tS.saveAsTemplate,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontSize: 14,
-                                color: AppColors.ink2,
+                                color: palette.ink2,
                               ),
                             ),
                           ),
@@ -823,12 +846,12 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 1.5),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1.5),
                           child: Icon(
                             Icons.error_outline_rounded,
                             size: 15,
-                            color: AppColors.danger,
+                            color: palette.danger,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -836,7 +859,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                           child: Text(
                             _templateError!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.danger,
+                              color: palette.danger,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -851,7 +874,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.dangerSoft,
+                      color: palette.dangerSoft,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
@@ -863,23 +886,20 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 2),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
                                   child: Icon(
                                     Icons.error_outline_rounded,
                                     size: 16,
-                                    color: AppColors.danger,
+                                    color: palette.danger,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    s.issueText(
-                                      issue.code.name,
-                                      issue.detail,
-                                    ),
+                                    s.issueText(issue.code.name, issue.detail),
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      color: AppColors.danger,
+                                      color: palette.danger,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -917,7 +937,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                     child: TextButton.icon(
                       key: const Key('entry_delete'),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
+                        foregroundColor: palette.danger,
                       ),
                       onPressed: _busy ? null : _requestDelete,
                       icon: const Icon(Icons.delete_outline_rounded),
@@ -959,6 +979,7 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
     required List<Person> people,
     required bool enabled,
     required ThemeData theme,
+    required HumPalette palette,
   }) {
     final s = context.s;
     return [
@@ -992,8 +1013,8 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                         _clearIssues();
                       }
                     : null,
-                fill: AppColors.paper2,
-                edgeColor: AppColors.edge,
+                fill: palette.paper2,
+                edgeColor: palette.edge,
                 borderRadius: BorderRadius.circular(10),
                 edgeHeight: 2,
                 grain: 0.4,
@@ -1003,11 +1024,11 @@ class _EntryFormSheetState extends ConsumerState<EntryFormSheet> {
                 ),
                 child: Text(
                   person.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Chillax',
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ),
               ),
@@ -1032,10 +1053,11 @@ class _AttachmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(12),
       edgeHeight: 3,
       grain: 0.5,
@@ -1043,15 +1065,15 @@ class _AttachmentButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: AppColors.ink2),
+          Icon(icon, size: 16, color: palette.ink2),
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink2,
+              color: palette.ink2,
             ),
           ),
         ],
@@ -1068,10 +1090,9 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontSize: 14,
-            color: AppColors.ink2,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: context.hum.ink2),
     );
   }
 }
@@ -1085,11 +1106,12 @@ class _MainTypeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final selected = type.isExpense
         ? 'expense'
         : type.isIncome
-            ? 'income'
-            : 'debt';
+        ? 'income'
+        : 'debt';
     final options = [
       ('expense', s.typeExpense),
       ('income', s.typeIncome),
@@ -1108,14 +1130,14 @@ class _MainTypeSelector extends StatelessWidget {
                   key == 'expense'
                       ? EntryType.expense
                       : key == 'income'
-                          ? EntryType.income
-                          : EntryType.debtBorrow,
+                      ? EntryType.income
+                      : EntryType.debtBorrow,
                 );
               },
-              fill: options[i].$1 == selected ? AppColors.ink : AppColors.card,
+              fill: options[i].$1 == selected ? palette.ink : palette.card,
               edgeColor: options[i].$1 == selected
-                  ? AppColors.ink2
-                  : AppColors.edge,
+                  ? palette.ink2
+                  : palette.edge,
               borderRadius: const BorderRadius.all(Radius.circular(999)),
               edgeHeight: 3,
               grain: 0.5,
@@ -1130,8 +1152,8 @@ class _MainTypeSelector extends StatelessWidget {
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                     color: options[i].$1 == selected
-                        ? AppColors.paper
-                        : AppColors.ink,
+                        ? palette.paper
+                        : palette.ink,
                   ),
                 ),
               ),
@@ -1163,10 +1185,11 @@ class _PickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: 0.5,
@@ -1177,7 +1200,7 @@ class _PickerField extends StatelessWidget {
             leading!,
             const SizedBox(width: 10),
           ] else if (icon != null) ...[
-            Icon(icon, size: 19, color: AppColors.muted),
+            Icon(icon, size: 19, color: palette.muted),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -1187,11 +1210,11 @@ class _PickerField extends StatelessWidget {
                 fontFamily: 'Chillax',
                 fontSize: 15,
                 fontWeight: muted ? FontWeight.w500 : FontWeight.w600,
-                color: muted ? AppColors.muted : AppColors.ink,
+                color: muted ? palette.muted : palette.ink,
               ),
             ),
           ),
-          Icon(trailingIcon, color: AppColors.muted, size: 20),
+          Icon(trailingIcon, color: palette.muted, size: 20),
         ],
       ),
     );

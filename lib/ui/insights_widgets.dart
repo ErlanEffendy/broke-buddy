@@ -1,4 +1,4 @@
-﻿import 'dart:ui' as ui;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -22,9 +22,9 @@ import 'widgets.dart';
 const String weeklyRecapDismissedWeekKey = 'weekly_recap_dismissed_week';
 
 List<LedgerEntry> _activeEntriesFrom(List<LedgerEntry> entries) => [
-      for (final entry in entries)
-        if (entry.deletedAt == null) entry,
-    ];
+  for (final entry in entries)
+    if (entry.deletedAt == null) entry,
+];
 
 String _expenseDetail({
   required LedgerEntry entry,
@@ -90,6 +90,7 @@ class SafeToSpendStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final periods =
@@ -110,8 +111,8 @@ class SafeToSpendStrip extends ConsumerWidget {
       child: HumPressable(
         key: const Key('safe_to_spend_strip'),
         onTap: () => showSafeToSpendSheet(context),
-        fill: AppColors.pear,
-        edgeColor: AppColors.pearDeep,
+        fill: palette.pear,
+        edgeColor: palette.pearDeep,
         borderRadius: BorderRadius.circular(18),
         edgeHeight: 4,
         grain: 1,
@@ -138,16 +139,17 @@ class SafeToSpendStrip extends ConsumerWidget {
                       Text(
                         ins.groupCount(summary.budgetedGroupCount),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ink2,
+                          color: palette.ink2,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       if (summary.overspentGroupCount > 0)
                         Pill(
-                          label:
-                              ins.overBudgetCount(summary.overspentGroupCount),
-                          foreground: AppColors.danger,
-                          background: AppColors.dangerSoft,
+                          label: ins.overBudgetCount(
+                            summary.overspentGroupCount,
+                          ),
+                          foreground: palette.danger,
+                          background: palette.dangerSoft,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 3,
@@ -172,14 +174,14 @@ class SafeToSpendStrip extends ConsumerWidget {
                       formatRupiah(summary.totalDaily),
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
+                        color: palette.ink,
                       ),
                     ),
                   ),
                   Text(
                     ins.perDaySuffix,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                     ),
@@ -188,11 +190,7 @@ class SafeToSpendStrip extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 2),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: AppColors.ink2,
-            ),
+            Icon(Icons.chevron_right_rounded, size: 20, color: palette.ink2),
           ],
         ),
       ),
@@ -213,6 +211,7 @@ class _SafeToSpendSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ins = context.iS;
+    final palette = context.hum;
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final periods =
@@ -242,7 +241,7 @@ class _SafeToSpendSheet extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 24),
                 child: EmptyState(
                   glyph: 'Rp',
-                  field: AppColors.pear,
+                  field: palette.pear,
                   title: ins.safeEmptyTitle,
                   body: ins.safeEmptyBody,
                 ),
@@ -281,8 +280,9 @@ class _SafeTotalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return AppCard(
-      color: AppColors.pear,
+      color: palette.pear,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,7 +290,7 @@ class _SafeTotalCard extends StatelessWidget {
           Text(
             ins.totalPerDayLabel,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.ink2,
+              color: palette.ink2,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -306,7 +306,7 @@ class _SafeTotalCard extends StatelessWidget {
                     formatRupiah(summary.totalDaily),
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                 ),
@@ -315,7 +315,7 @@ class _SafeTotalCard extends StatelessWidget {
               Text(
                 ins.perDaySuffix,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.ink2,
+                  color: palette.ink2,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -330,15 +330,15 @@ class _SafeTotalCard extends StatelessWidget {
               Text(
                 ins.groupCount(summary.budgetedGroupCount),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.ink2,
+                  color: palette.ink2,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               if (summary.overspentGroupCount > 0)
                 Pill(
                   label: ins.overBudgetCount(summary.overspentGroupCount),
-                  foreground: AppColors.danger,
-                  background: AppColors.dangerSoft,
+                  foreground: palette.danger,
+                  background: palette.dangerSoft,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 7,
                     vertical: 3,
@@ -363,6 +363,7 @@ class _SafeGroupCard extends StatelessWidget {
     final s = context.s;
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final name = group?.name ?? ins.groupFallback;
     final ratio = row.budget <= 0
         ? (row.spent > 0 ? 1.0 : 0.0)
@@ -394,8 +395,8 @@ class _SafeGroupCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Pill(
                   label: ins.overBudgetBadge,
-                  foreground: AppColors.danger,
-                  background: AppColors.dangerSoft,
+                  foreground: palette.danger,
+                  background: palette.dangerSoft,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,
@@ -407,8 +408,10 @@ class _SafeGroupCard extends StatelessWidget {
           const SizedBox(height: 10),
           BudgetBar(
             ratio: ratio,
-            color: row.overspent ? AppColors.danger : budgetStatusColor(ratio),
-            trackColor: AppColors.paper3,
+            color: row.overspent
+                ? palette.danger
+                : budgetStatusColor(ratio, palette),
+            trackColor: palette.paper3,
             height: 6,
           ),
           const SizedBox(height: 10),
@@ -433,7 +436,7 @@ class _SafeGroupCard extends StatelessWidget {
                   value: formatRupiah(
                     row.overspent ? overAmount : row.remaining,
                   ),
-                  valueColor: row.overspent ? AppColors.danger : AppColors.ink,
+                  valueColor: row.overspent ? palette.danger : palette.ink,
                 ),
               ),
             ],
@@ -478,6 +481,7 @@ class _SafeMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -495,7 +499,7 @@ class _SafeMetric extends StatelessWidget {
             value,
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
-              color: valueColor ?? AppColors.ink,
+              color: valueColor ?? palette.ink,
             ),
           ),
         ),
@@ -516,6 +520,7 @@ class WeeklyRecapBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final today = dateOnly(ref.watch(ledgerServiceProvider).now);
     if (today.weekday != DateTime.monday) return const SizedBox.shrink();
 
@@ -539,8 +544,8 @@ class WeeklyRecapBanner extends ConsumerWidget {
       child: HumPressable(
         key: const Key('weekly_recap_banner'),
         onTap: () => showWeeklyRecapSheet(context),
-        fill: AppColors.card,
-        edgeColor: AppColors.edge,
+        fill: palette.card,
+        edgeColor: palette.edge,
         borderRadius: BorderRadius.circular(18),
         edgeHeight: 4,
         grain: 0.5,
@@ -551,13 +556,13 @@ class WeeklyRecapBanner extends ConsumerWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: AppColors.sandSoft,
+                color: palette.sandSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.insights_rounded,
                 size: 18,
-                color: AppColors.amberInk,
+                color: palette.amberInk,
               ),
             ),
             const SizedBox(width: 10),
@@ -587,7 +592,7 @@ class WeeklyRecapBanner extends ConsumerWidget {
               onPressed: () => _dismissWeeklyRecap(ref, currentWeekKey),
               icon: const Icon(Icons.close_rounded, size: 18),
               tooltip: ins.dismissTooltip,
-              color: AppColors.ink2,
+              color: palette.ink2,
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -648,9 +653,11 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final locale = context.localeCode;
+    final palette = context.hum;
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
-    final allEntries = ref.watch(allLedgerEntriesProvider).valueOrNull ??
+    final allEntries =
+        ref.watch(allLedgerEntriesProvider).valueOrNull ??
         const <LedgerEntry>[];
     final today = dateOnly(ref.watch(ledgerServiceProvider).now);
     final anchor = widget.anchorDate ?? addDays(today, -7);
@@ -659,9 +666,14 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
       anchorDate: anchor,
     );
     final groupsById = {for (final g in groups) g.id: g};
-    final rangeLabel = formatPeriodLabel(recap.weekStart, recap.weekEnd, locale);
-    final topGroup =
-        recap.topGroupId == null ? null : groupsById[recap.topGroupId];
+    final rangeLabel = formatPeriodLabel(
+      recap.weekStart,
+      recap.weekEnd,
+      locale,
+    );
+    final topGroup = recap.topGroupId == null
+        ? null
+        : groupsById[recap.topGroupId];
     final biggest = recap.biggestExpense;
     final biggestGroup = biggest?.groupId == null
         ? null
@@ -674,7 +686,8 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
         value: recap.topGroupId == null
             ? ins.noneYet
             : formatRupiah(recap.topGroupSpent),
-        detail: topGroup?.name ??
+        detail:
+            topGroup?.name ??
             (recap.topGroupId != null ? ins.groupFallback : null),
       ),
       RecapShareRow(
@@ -682,7 +695,11 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
         value: biggest == null ? ins.noneYet : formatRupiah(biggest.amount),
         detail: biggest == null
             ? null
-            : _expenseDetail(entry: biggest, group: biggestGroup, locale: locale),
+            : _expenseDetail(
+                entry: biggest,
+                group: biggestGroup,
+                locale: locale,
+              ),
       ),
       RecapShareRow(
         label: ins.noSpendDaysLabel,
@@ -707,7 +724,7 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
                   RepaintBoundary(
                     key: _shareKey,
                     child: ColoredBox(
-                      color: AppColors.paper,
+                      color: palette.paper,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: RecapShareCard(
@@ -728,7 +745,7 @@ class _WeeklyRecapSheetState extends ConsumerState<_WeeklyRecapSheet> {
                   ),
                   const SizedBox(height: 14),
                   _RecapDetailCard(
-                    delta: _weeklyDeltaCopy(delta, ins),
+                    delta: _weeklyDeltaCopy(delta, ins, palette),
                     deltaTitle: ins.deltaVsLastWeek,
                     previousLabel: ins.previousWeekLabel,
                     previousAmount: formatRupiah(recap.previousSpent ?? 0),
@@ -825,6 +842,7 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final locale = context.localeCode;
+    final palette = context.hum;
     final group = widget.group;
     final period = widget.period;
     final recap = computePeriodRecap(
@@ -837,7 +855,11 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
       entries: _activeEntriesFrom(widget.entries),
       today: widget.today,
     );
-    final rangeLabel = formatPeriodLabel(recap.startDate, recap.endDate, locale);
+    final rangeLabel = formatPeriodLabel(
+      recap.startDate,
+      recap.endDate,
+      locale,
+    );
     final biggest = recap.biggestExpense;
     final hasBudget = recap.budget != null;
 
@@ -845,11 +867,11 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
         ? ins.noBudgetBadge
         : (recap.overBudget ? ins.overBudgetBadge : ins.withinBudgetBadge);
     final badgeForeground = !hasBudget
-        ? AppColors.ink2
-        : (recap.overBudget ? AppColors.danger : AppColors.mintDeep);
+        ? palette.ink2
+        : (recap.overBudget ? palette.danger : palette.mintDeep);
     final badgeBackground = !hasBudget
-        ? AppColors.paper2
-        : (recap.overBudget ? AppColors.dangerSoft : AppColors.mintSoft);
+        ? palette.paper2
+        : (recap.overBudget ? palette.dangerSoft : palette.mintSoft);
 
     final rows = <RecapShareRow>[
       if (hasBudget) ...[
@@ -864,7 +886,7 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
                 ? recap.spent - recap.budget!
                 : (recap.remainingBudget ?? 0),
           ),
-          valueColor: recap.overBudget ? AppColors.danger : AppColors.ink,
+          valueColor: recap.overBudget ? palette.danger : palette.ink,
         ),
       ] else
         RecapShareRow(label: ins.budgetLabel, value: ins.noBudgetBadge),
@@ -875,10 +897,7 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
             ? null
             : _expenseDetail(entry: biggest, group: group, locale: locale),
       ),
-      RecapShareRow(
-        label: ins.noSpendDaysLabel,
-        value: '${recap.noSpendDays}',
-      ),
+      RecapShareRow(label: ins.noSpendDaysLabel, value: '${recap.noSpendDays}'),
     ];
 
     final previousSpent = recap.previousSpent;
@@ -886,11 +905,11 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
     final deltaCopy = previousSpent == null
         ? _DeltaCopy(
             icon: Icons.trending_flat_rounded,
-            color: AppColors.muted,
-            background: AppColors.paper2,
+            color: palette.muted,
+            background: palette.paper2,
             text: ins.noPreviousPeriod,
           )
-        : _periodDeltaCopy(delta, ins);
+        : _periodDeltaCopy(delta, ins, palette);
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -912,7 +931,7 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
                   RepaintBoundary(
                     key: _shareKey,
                     child: ColoredBox(
-                      color: AppColors.paper,
+                      color: palette.paper,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: RecapShareCard(
@@ -938,8 +957,9 @@ class _PeriodRecapSheetState extends State<_PeriodRecapSheet> {
                     delta: deltaCopy,
                     deltaTitle: ins.deltaVsPreviousPeriod,
                     previousLabel: ins.previousPeriodLabel,
-                    previousAmount:
-                        previousSpent == null ? ins.noneYet : formatRupiah(previousSpent),
+                    previousAmount: previousSpent == null
+                        ? ins.noneYet
+                        : formatRupiah(previousSpent),
                     transactionsLabel: ins.transactionsLabel,
                     transactionsValue: '${recap.transactionCount}',
                     noSpendLabel: ins.noSpendDaysLabel,
@@ -982,52 +1002,60 @@ class _DeltaCopy {
   });
 }
 
-_DeltaCopy _weeklyDeltaCopy(int delta, InsightsStrings ins) {
+_DeltaCopy _weeklyDeltaCopy(
+  int delta,
+  InsightsStrings ins,
+  HumPalette palette,
+) {
   if (delta > 0) {
     return _DeltaCopy(
       icon: Icons.trending_up_rounded,
-      color: AppColors.danger,
-      background: AppColors.dangerSoft,
+      color: palette.danger,
+      background: palette.dangerSoft,
       text: ins.deltaUpLastWeek(formatRupiah(delta)),
     );
   }
   if (delta < 0) {
     return _DeltaCopy(
       icon: Icons.trending_down_rounded,
-      color: AppColors.mintDeep,
-      background: AppColors.mintSoft,
+      color: palette.mintDeep,
+      background: palette.mintSoft,
       text: ins.deltaDownLastWeek(formatRupiah(-delta)),
     );
   }
   return _DeltaCopy(
     icon: Icons.trending_flat_rounded,
-    color: AppColors.muted,
-    background: AppColors.paper2,
+    color: palette.muted,
+    background: palette.paper2,
     text: ins.deltaSameLastWeek,
   );
 }
 
-_DeltaCopy _periodDeltaCopy(int delta, InsightsStrings ins) {
+_DeltaCopy _periodDeltaCopy(
+  int delta,
+  InsightsStrings ins,
+  HumPalette palette,
+) {
   if (delta > 0) {
     return _DeltaCopy(
       icon: Icons.trending_up_rounded,
-      color: AppColors.danger,
-      background: AppColors.dangerSoft,
+      color: palette.danger,
+      background: palette.dangerSoft,
       text: ins.deltaUpPrevious(formatRupiah(delta)),
     );
   }
   if (delta < 0) {
     return _DeltaCopy(
       icon: Icons.trending_down_rounded,
-      color: AppColors.mintDeep,
-      background: AppColors.mintSoft,
+      color: palette.mintDeep,
+      background: palette.mintSoft,
       text: ins.deltaDownPrevious(formatRupiah(-delta)),
     );
   }
   return _DeltaCopy(
     icon: Icons.trending_flat_rounded,
-    color: AppColors.muted,
-    background: AppColors.paper2,
+    color: palette.muted,
+    background: palette.paper2,
     text: ins.deltaSamePrevious,
   );
 }
@@ -1142,8 +1170,9 @@ class SafeToSpendSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return AppCard(
-      color: AppColors.pear,
+      color: palette.pear,
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       onTap: onTap,
       child: Row(
@@ -1162,16 +1191,15 @@ class SafeToSpendSummaryCard extends StatelessWidget {
                     Text(
                       ins.groupCount(summary.budgetedGroupCount),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink2,
+                        color: palette.ink2,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (summary.overspentGroupCount > 0)
                       Pill(
-                        label:
-                            ins.overBudgetCount(summary.overspentGroupCount),
-                        foreground: AppColors.danger,
-                        background: AppColors.dangerSoft,
+                        label: ins.overBudgetCount(summary.overspentGroupCount),
+                        foreground: palette.danger,
+                        background: palette.dangerSoft,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
                           vertical: 3,
@@ -1195,14 +1223,14 @@ class SafeToSpendSummaryCard extends StatelessWidget {
                     formatRupiah(summary.totalDaily),
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                 ),
                 Text(
                   ins.perDaySuffix,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -1211,11 +1239,7 @@ class SafeToSpendSummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 2),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: 20,
-            color: AppColors.ink2,
-          ),
+          Icon(Icons.chevron_right_rounded, size: 20, color: palette.ink2),
         ],
       ),
     );
@@ -1237,6 +1261,7 @@ class ForecastSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final groupsById = {for (final g in groups) g.id: g};
     final visible = forecasts.take(4).toList(growable: false);
@@ -1248,14 +1273,13 @@ class ForecastSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.show_chart_rounded,
-                size: 18,
-                color: AppColors.ink2,
-              ),
+              Icon(Icons.show_chart_rounded, size: 18, color: palette.ink2),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(ins.forecastTitle, style: theme.textTheme.titleSmall),
+                child: Text(
+                  ins.forecastTitle,
+                  style: theme.textTheme.titleSmall,
+                ),
               ),
             ],
           ),
@@ -1300,26 +1324,27 @@ class _ForecastRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final name = group?.name ?? ins.groupFallback;
     String statusText;
     Color statusFg;
     Color statusBg;
     if (forecast.overspentNow) {
       statusText = ins.forecastOverNow;
-      statusFg = AppColors.danger;
-      statusBg = AppColors.dangerSoft;
+      statusFg = palette.danger;
+      statusBg = palette.dangerSoft;
     } else if (forecast.onTrack) {
       statusText = ins.forecastOnTrack;
-      statusFg = AppColors.mintDeep;
-      statusBg = AppColors.mintSoft;
+      statusFg = palette.mintDeep;
+      statusBg = palette.mintSoft;
     } else if (forecast.runsOutOn != null) {
       statusText = ins.runsOutOn(formatDate(forecast.runsOutOn!, locale));
-      statusFg = AppColors.amberInk;
-      statusBg = AppColors.sandSoft;
+      statusFg = palette.amberInk;
+      statusBg = palette.sandSoft;
     } else {
       statusText = ins.forecastOverProjected;
-      statusFg = AppColors.amberInk;
-      statusBg = AppColors.sandSoft;
+      statusFg = palette.amberInk;
+      statusBg = palette.sandSoft;
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1350,7 +1375,7 @@ class _ForecastRow extends StatelessWidget {
                   Text(
                     ins.projectedSpend(formatRupiah(forecast.projectedSpend)),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1393,6 +1418,7 @@ class SummaryRecapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -1401,11 +1427,7 @@ class SummaryRecapCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.receipt_long_rounded,
-                size: 18,
-                color: AppColors.ink2,
-              ),
+              Icon(Icons.receipt_long_rounded, size: 18, color: palette.ink2),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(ins.recapTitle, style: theme.textTheme.titleMedium),
@@ -1416,19 +1438,15 @@ class SummaryRecapCard extends StatelessWidget {
           HumPressable(
             key: const Key('summary_weekly_recap_button'),
             onTap: onWeeklyTap,
-            fill: AppColors.pear,
-            edgeColor: AppColors.pearDeep,
+            fill: palette.pear,
+            edgeColor: palette.pearDeep,
             borderRadius: BorderRadius.circular(14),
             edgeHeight: 3,
             grain: 1,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                const Icon(
-                  Icons.date_range_rounded,
-                  size: 18,
-                  color: AppColors.ink,
-                ),
+                Icon(Icons.date_range_rounded, size: 18, color: palette.ink),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1436,11 +1454,7 @@ class SummaryRecapCard extends StatelessWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: AppColors.ink,
-                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: palette.ink),
               ],
             ),
           ),
@@ -1451,7 +1465,7 @@ class SummaryRecapCard extends StatelessWidget {
             Text(
               ins.completedRecapsLabel,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.ink2,
+                color: palette.ink2,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1498,10 +1512,10 @@ class SummaryRecapCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         size: 18,
-                        color: AppColors.muted,
+                        color: palette.muted,
                       ),
                     ],
                   ),
@@ -1530,14 +1544,15 @@ class NetDebtTrendCard extends StatelessWidget {
     final s = context.s;
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final netNow = series.netNow;
     final netLabel = netNow > 0
         ? ins.netDebtLabel
         : (netNow < 0 ? ins.netReceivableLabel : ins.netZeroLabel);
     final netColor = netNow > 0
-        ? AppColors.amberInk
-        : (netNow < 0 ? AppColors.mintDeep : AppColors.ink);
+        ? palette.amberInk
+        : (netNow < 0 ? palette.mintDeep : palette.ink);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       onTap: () => showNetDebtTrendSheet(context, series),
@@ -1556,18 +1571,14 @@ class NetDebtTrendCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: AppColors.muted,
-              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: palette.muted),
             ],
           ),
           const SizedBox(height: 10),
           Text(
             netLabel,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.ink2,
+              color: palette.ink2,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1591,7 +1602,7 @@ class NetDebtTrendCard extends StatelessWidget {
                 child: _SafeMetric(
                   label: s.debtsOwe,
                   value: formatRupiah(series.owedNow),
-                  valueColor: AppColors.amberInk,
+                  valueColor: palette.amberInk,
                 ),
               ),
               const SizedBox(width: 10),
@@ -1599,7 +1610,7 @@ class NetDebtTrendCard extends StatelessWidget {
                 child: _SafeMetric(
                   label: s.debtsReceivable,
                   value: formatRupiah(series.receivableNow),
-                  valueColor: AppColors.mintDeep,
+                  valueColor: palette.mintDeep,
                 ),
               ),
             ],
@@ -1612,10 +1623,7 @@ class NetDebtTrendCard extends StatelessWidget {
   }
 }
 
-Future<void> showNetDebtTrendSheet(
-  BuildContext context,
-  NetDebtSeries series,
-) {
+Future<void> showNetDebtTrendSheet(BuildContext context, NetDebtSeries series) {
   return showAppSheet<void>(
     context: context,
     builder: (sheetContext) => _NetDebtSheet(series: series),
@@ -1632,14 +1640,15 @@ class _NetDebtSheet extends StatelessWidget {
     final s = context.s;
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final netNow = series.netNow;
     final netLabel = netNow > 0
         ? ins.netDebtLabel
         : (netNow < 0 ? ins.netReceivableLabel : ins.netZeroLabel);
     final netColor = netNow > 0
-        ? AppColors.amberInk
-        : (netNow < 0 ? AppColors.mintDeep : AppColors.ink);
+        ? palette.amberInk
+        : (netNow < 0 ? palette.mintDeep : palette.ink);
     final points = series.points.reversed.toList(growable: false);
 
     return ConstrainedBox(
@@ -1649,14 +1658,17 @@ class _NetDebtSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SheetHeader(title: ins.netDebtSheetTitle, subtitle: ins.netDebtSubtitle),
+          SheetHeader(
+            title: ins.netDebtSheetTitle,
+            subtitle: ins.netDebtSubtitle,
+          ),
           Flexible(
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
                 AppCard(
-                  color: AppColors.paper2,
+                  color: palette.paper2,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1664,7 +1676,7 @@ class _NetDebtSheet extends StatelessWidget {
                       Text(
                         netLabel,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ink2,
+                          color: palette.ink2,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1688,7 +1700,7 @@ class _NetDebtSheet extends StatelessWidget {
                             child: _SafeMetric(
                               label: s.debtsOwe,
                               value: formatRupiah(series.owedNow),
-                              valueColor: AppColors.amberInk,
+                              valueColor: palette.amberInk,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1696,7 +1708,7 @@ class _NetDebtSheet extends StatelessWidget {
                             child: _SafeMetric(
                               label: s.debtsReceivable,
                               value: formatRupiah(series.receivableNow),
-                              valueColor: AppColors.mintDeep,
+                              valueColor: palette.mintDeep,
                             ),
                           ),
                         ],
@@ -1766,10 +1778,10 @@ class _NetDebtSheet extends StatelessWidget {
                                     style: theme.textTheme.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w600,
                                       color: points[i].net > 0
-                                          ? AppColors.amberInk
+                                          ? palette.amberInk
                                           : (points[i].net < 0
-                                              ? AppColors.mintDeep
-                                              : AppColors.ink),
+                                                ? palette.mintDeep
+                                                : palette.ink),
                                     ),
                                   ),
                                 ],
@@ -1812,8 +1824,7 @@ class _NetDebtChart extends StatelessWidget {
       final value = point.net.abs();
       if (value > maxAbs) maxAbs = value;
     }
-    final firstMonth =
-        formatMonthYear(parseDateKey(points.first.date), locale);
+    final firstMonth = formatMonthYear(parseDateKey(points.first.date), locale);
     final lastMonth = formatMonthYear(parseDateKey(points.last.date), locale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1886,6 +1897,7 @@ class _NetDebtBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final net = point.net;
+    final palette = context.hum;
     final half = (height - 2) / 2;
     double barHeight(int value) {
       if (maxAbs <= 0 || value <= 0) return 0;
@@ -1906,29 +1918,26 @@ class _NetDebtBar extends StatelessWidget {
                 ? Container(
                     width: 14,
                     height: topHeight,
-                    decoration: const BoxDecoration(
-                      color: AppColors.amberInk,
-                      borderRadius: BorderRadius.vertical(
+                    decoration: BoxDecoration(
+                      color: palette.amberInk,
+                      borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(4),
                       ),
                     ),
                   )
                 : showTick
-                    ? Container(
-                        width: 14,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: AppColors.rule,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+                ? Container(
+                    width: 14,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: palette.rule,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ),
-        const SizedBox(
-          height: 2,
-          child: ColoredBox(color: AppColors.paper3),
-        ),
+        SizedBox(height: 2, child: ColoredBox(color: palette.paper3)),
         Expanded(
           child: Align(
             alignment: Alignment.topCenter,
@@ -1936,9 +1945,9 @@ class _NetDebtBar extends StatelessWidget {
                 ? Container(
                     width: 14,
                     height: bottomHeight,
-                    decoration: const BoxDecoration(
-                      color: AppColors.mintDeep,
-                      borderRadius: BorderRadius.vertical(
+                    decoration: BoxDecoration(
+                      color: palette.mintDeep,
+                      borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(4),
                       ),
                     ),

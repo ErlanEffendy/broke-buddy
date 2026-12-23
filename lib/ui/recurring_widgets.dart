@@ -108,6 +108,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
   Widget build(BuildContext context) {
     final rS = context.rS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final payload = RecurringDuePayload.decode(widget.message.payload);
     final cardKey = ValueKey('recurring_due_card_${widget.message.id}');
@@ -119,11 +120,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
         borderRadius: BorderRadius.circular(18),
         child: Row(
           children: [
-            const Icon(
-              Icons.event_repeat_rounded,
-              size: 18,
-              color: AppColors.muted,
-            ),
+            Icon(Icons.event_repeat_rounded, size: 18, color: palette.muted),
             const SizedBox(width: 8),
             Expanded(
               child: Text(rS.dueFallback, style: theme.textTheme.bodySmall),
@@ -157,17 +154,17 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
         : payload.dueOn;
     final amountText = '${isIncome ? '+' : '-'}${formatRupiah(payload.amount)}';
     final amountColor = isIncome
-        ? AppColors.mintDeep
+        ? palette.mintDeep
         : isSkipped
-        ? AppColors.muted
-        : AppColors.ink;
+        ? palette.muted
+        : palette.ink;
     final note = payload.note.trim();
 
     final card = AppCard(
       key: cardKey,
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       borderRadius: BorderRadius.circular(18),
-      color: isSkipped ? AppColors.paper2 : AppColors.card,
+      color: isSkipped ? palette.paper2 : palette.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -178,7 +175,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: isIncome ? AppColors.mintSoft : AppColors.sandSoft,
+                  color: isIncome ? palette.mintSoft : palette.sandSoft,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
@@ -186,7 +183,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
                       ? Icons.savings_outlined
                       : Icons.event_repeat_rounded,
                   size: 18,
-                  color: isIncome ? AppColors.mintDeep : AppColors.amberInk,
+                  color: isIncome ? palette.mintDeep : palette.amberInk,
                 ),
               ),
               const SizedBox(width: 10),
@@ -201,7 +198,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink2,
+                        color: palette.ink2,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -228,17 +225,17 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
               Pill(
                 label: rS.dueBadge,
                 icon: Icons.event_repeat_rounded,
-                foreground: AppColors.blue,
-                background: AppColors.sugar,
+                foreground: palette.blue,
+                background: palette.sugar,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_today_rounded,
                     size: 13,
-                    color: AppColors.muted,
+                    color: palette.muted,
                   ),
                   const SizedBox(width: 4),
                   Text(rS.dueOn(dueDate), style: theme.textTheme.bodySmall),
@@ -247,8 +244,8 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
               if (isSkipped)
                 Pill(
                   label: rS.statusSkipped,
-                  foreground: AppColors.danger,
-                  background: AppColors.dangerSoft,
+                  foreground: palette.danger,
+                  background: palette.dangerSoft,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,
@@ -261,7 +258,7 @@ class _RecurringDueCardState extends ConsumerState<RecurringDueCard> {
             Text(
               note,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: isSkipped ? AppColors.muted : AppColors.ink2,
+                color: isSkipped ? palette.muted : palette.ink2,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -423,6 +420,7 @@ class _RecurringManagerSheetState
   Widget build(BuildContext context) {
     final rS = context.rS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final rules =
         ref.watch(recurringRulesProvider).valueOrNull ??
         const <RecurringRule>[];
@@ -450,7 +448,7 @@ class _RecurringManagerSheetState
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.paper2,
+                        color: palette.paper2,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -458,10 +456,10 @@ class _RecurringManagerSheetState
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.event_repeat_rounded,
                                 size: 18,
-                                color: AppColors.ink2,
+                                color: palette.ink2,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -553,6 +551,7 @@ class _RecurringRuleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final s = context.s;
     final rS = context.rS;
     final theme = Theme.of(context);
@@ -585,9 +584,9 @@ class _RecurringRuleCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 8),
         decoration: BoxDecoration(
-          color: AppColors.card,
+          color: palette.card,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.rule),
+          border: Border.all(color: palette.rule),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,7 +598,7 @@ class _RecurringRuleCard extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: isIncome ? AppColors.mintSoft : AppColors.sandSoft,
+                    color: isIncome ? palette.mintSoft : palette.sandSoft,
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
@@ -607,7 +606,7 @@ class _RecurringRuleCard extends StatelessWidget {
                         ? Icons.savings_outlined
                         : Icons.receipt_long_rounded,
                     size: 19,
-                    color: isIncome ? AppColors.mintDeep : AppColors.amberInk,
+                    color: isIncome ? palette.mintDeep : palette.amberInk,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -627,7 +626,7 @@ class _RecurringRuleCard extends StatelessWidget {
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: isIncome ? AppColors.mintDeep : AppColors.ink,
+                          color: isIncome ? palette.mintDeep : palette.ink,
                         ),
                       ),
                     ],
@@ -637,8 +636,8 @@ class _RecurringRuleCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Pill(
                     label: rS.pausedPill,
-                    foreground: AppColors.amberInk,
-                    background: AppColors.sandSoft,
+                    foreground: palette.amberInk,
+                    background: palette.sandSoft,
                     padding: compactPill,
                   ),
                 ],
@@ -652,39 +651,39 @@ class _RecurringRuleCard extends StatelessWidget {
               children: [
                 Pill(
                   label: rS.frequencyLabel(rule.frequency),
-                  foreground: AppColors.ink2,
-                  background: AppColors.paper2,
+                  foreground: palette.ink2,
+                  background: palette.paper2,
                   padding: compactPill,
                 ),
                 Text(
                   scheduleText,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                   ),
                 ),
                 Pill(
                   label: rS.modeLabel(rule.mode),
                   foreground: rule.mode == recurringModeReview
-                      ? AppColors.blue
-                      : AppColors.ink2,
+                      ? palette.blue
+                      : palette.ink2,
                   background: rule.mode == recurringModeReview
-                      ? AppColors.sugar
-                      : AppColors.paper2,
+                      ? palette.sugar
+                      : palette.paper2,
                   padding: compactPill,
                 ),
                 if (rule.reminderDaysBefore != null)
                   Pill(
                     label: rS.reminderLabel(rule.reminderDaysBefore),
                     icon: Icons.notifications_none_rounded,
-                    foreground: AppColors.amberInk,
-                    background: AppColors.sandSoft,
+                    foreground: palette.amberInk,
+                    background: palette.sandSoft,
                     padding: compactPill,
                   ),
                 if (groupArchived)
                   Pill(
                     label: rS.groupArchivedPill,
-                    foreground: AppColors.danger,
-                    background: AppColors.dangerSoft,
+                    foreground: palette.danger,
+                    background: palette.dangerSoft,
                     padding: compactPill,
                   ),
               ],
@@ -701,10 +700,10 @@ class _RecurringRuleCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.event_available_rounded,
                   size: 14,
-                  color: AppColors.muted,
+                  color: palette.muted,
                 ),
                 const SizedBox(width: 5),
                 Expanded(
@@ -736,7 +735,7 @@ class _RecurringRuleCard extends StatelessWidget {
                   key: Key('recurring_delete_${rule.id}'),
                   icon: Icons.delete_outline_rounded,
                   label: s.delete,
-                  foreground: AppColors.danger,
+                  foreground: palette.danger,
                   onTap: busy ? null : onDelete,
                 ),
               ],
@@ -764,11 +763,12 @@ class _RuleActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = onTap == null ? AppColors.muted : (foreground ?? AppColors.ink2);
+    final palette = context.hum;
+    final fg = onTap == null ? palette.muted : (foreground ?? palette.ink2);
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(10),
       edgeHeight: 2,
       grain: 0.4,
@@ -1078,6 +1078,7 @@ class _RecurringRuleEditorSheetState
     final s = context.s;
     final rS = context.rS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
@@ -1166,7 +1167,7 @@ class _RecurringRuleEditorSheetState
                       Text(
                         rS.groupArchivedWarning,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.danger,
+                          color: palette.danger,
                         ),
                       ),
                     ] else if (selectedMissing) ...[
@@ -1174,7 +1175,7 @@ class _RecurringRuleEditorSheetState
                       Text(
                         rS.groupUnavailable,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.danger,
+                          color: palette.danger,
                         ),
                       ),
                     ],
@@ -1203,7 +1204,7 @@ class _RecurringRuleEditorSheetState
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.paper2,
+                        color: palette.paper2,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
@@ -1211,10 +1212,10 @@ class _RecurringRuleEditorSheetState
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.event_repeat_rounded,
                                 size: 18,
-                                color: AppColors.ink2,
+                                color: palette.ink2,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -1287,7 +1288,7 @@ class _RecurringRuleEditorSheetState
                       child: TextButton.icon(
                         key: const Key('recurring_end_date_clear'),
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.muted,
+                          foregroundColor: palette.muted,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 6,
@@ -1389,23 +1390,23 @@ class _RecurringRuleEditorSheetState
                       width: double.infinity,
                       padding: const EdgeInsets.all(13),
                       decoration: BoxDecoration(
-                        color: AppColors.dangerSoft,
+                        color: palette.dangerSoft,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.error_outline_rounded,
                             size: 18,
-                            color: AppColors.danger,
+                            color: palette.danger,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _error!,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.danger,
+                                color: palette.danger,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1444,7 +1445,7 @@ class _EditorLabel extends StatelessWidget {
       text,
       style: Theme.of(
         context,
-      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: AppColors.ink2),
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: context.hum.ink2),
     );
   }
 }
@@ -1464,12 +1465,13 @@ class _GroupPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final selected = selectedGroup;
     return HumPressable(
       key: pickerKey,
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: 0.5,
@@ -1485,7 +1487,7 @@ class _GroupPicker extends StatelessWidget {
             ),
             const SizedBox(width: 10),
           ] else ...[
-            const Icon(Icons.folder_outlined, size: 19, color: AppColors.muted),
+            Icon(Icons.folder_outlined, size: 19, color: palette.muted),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -1497,15 +1499,11 @@ class _GroupPicker extends StatelessWidget {
                 fontWeight: selected == null
                     ? FontWeight.w500
                     : FontWeight.w600,
-                color: selected == null ? AppColors.muted : AppColors.ink,
+                color: selected == null ? palette.muted : palette.ink,
               ),
             ),
           ),
-          const Icon(
-            Icons.expand_more_rounded,
-            color: AppColors.muted,
-            size: 20,
-          ),
+          Icon(Icons.expand_more_rounded, color: palette.muted, size: 20),
         ],
       ),
     );
@@ -1530,11 +1528,12 @@ class _ModeOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return HumPressable(
       key: optionKey,
       onTap: onTap,
-      fill: selected ? AppColors.pear : AppColors.card,
-      edgeColor: selected ? AppColors.pearDeep : AppColors.edge,
+      fill: selected ? palette.pear : palette.card,
+      edgeColor: selected ? palette.pearDeep : palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: selected ? 1 : 0.5,
@@ -1549,7 +1548,7 @@ class _ModeOption extends StatelessWidget {
                   ? Icons.check_circle_rounded
                   : Icons.radio_button_unchecked_rounded,
               size: 19,
-              color: selected ? AppColors.ink : AppColors.muted,
+              color: selected ? palette.ink : palette.muted,
             ),
           ),
           const SizedBox(width: 9),
@@ -1562,7 +1561,7 @@ class _ModeOption extends StatelessWidget {
                 Text(
                   subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                   ),
                 ),
               ],

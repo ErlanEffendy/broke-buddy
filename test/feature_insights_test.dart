@@ -86,7 +86,7 @@ Future<void> pumpInsightsHarness(
     ProviderScope(
       overrides: _overrides(h),
       child: MaterialApp(
-        theme: buildAppTheme(),
+        theme: buildAppTheme(HumPalettes.pear),
         locale: Locale(language),
         supportedLocales: const [Locale('en'), Locale('id')],
         localizationsDelegates: const [

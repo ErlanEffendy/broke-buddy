@@ -45,11 +45,12 @@ class CyclePreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.paper2,
+        color: palette.paper2,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -77,6 +78,7 @@ class _CyclePreviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     return Row(
@@ -88,7 +90,7 @@ class _CyclePreviewRow extends StatelessWidget {
             line.label,
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
-              color: line.transition ? AppColors.ink2 : AppColors.muted,
+              color: line.transition ? palette.ink2 : palette.muted,
             ),
           ),
         ),
@@ -105,8 +107,8 @@ class _CyclePreviewRow extends StatelessWidget {
           const SizedBox(width: 6),
           Pill(
             label: s.periodTransitionLabel,
-            foreground: AppColors.ink2,
-            background: AppColors.sugar,
+            foreground: palette.ink2,
+            background: palette.sugar,
           ),
         ],
       ],
@@ -226,6 +228,7 @@ class _CycleFormSheetState extends ConsumerState<CycleFormSheet> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final preview = _preview;
@@ -236,33 +239,41 @@ class _CycleFormSheetState extends ConsumerState<CycleFormSheet> {
       if (preview.immediate) {
         note = s.cycleImmediateNote;
         for (var i = 0; i < preview.newPeriods.length; i++) {
-          lines.add(CyclePreviewLine(
-            label: i == 0
-                ? s.cyclePreviewPeriod
-                : (i == 1 ? s.cyclePreviewNext : ''),
-            range: preview.newPeriods[i],
-          ));
+          lines.add(
+            CyclePreviewLine(
+              label: i == 0
+                  ? s.cyclePreviewPeriod
+                  : (i == 1 ? s.cyclePreviewNext : ''),
+              range: preview.newPeriods[i],
+            ),
+          );
         }
       } else {
         note = s.cycleFutureNote;
         if (preview.latestExisting != null) {
-          lines.add(CyclePreviewLine(
-            label: s.cyclePreviewPeriod,
-            range: preview.latestExisting!,
-          ));
+          lines.add(
+            CyclePreviewLine(
+              label: s.cyclePreviewPeriod,
+              range: preview.latestExisting!,
+            ),
+          );
         }
         if (preview.transition != null) {
-          lines.add(CyclePreviewLine(
-            label: s.cyclePreviewTransition,
-            range: preview.transition!,
-            transition: true,
-          ));
+          lines.add(
+            CyclePreviewLine(
+              label: s.cyclePreviewTransition,
+              range: preview.transition!,
+              transition: true,
+            ),
+          );
         }
         for (var i = 0; i < preview.newPeriods.length; i++) {
-          lines.add(CyclePreviewLine(
-            label: i == 0 ? s.cyclePreviewNext : '',
-            range: preview.newPeriods[i],
-          ));
+          lines.add(
+            CyclePreviewLine(
+              label: i == 0 ? s.cyclePreviewNext : '',
+              range: preview.newPeriods[i],
+            ),
+          );
         }
       }
     }
@@ -281,7 +292,7 @@ class _CycleFormSheetState extends ConsumerState<CycleFormSheet> {
                   s.cycleFormStartLabel,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontSize: 14,
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -313,20 +324,23 @@ class _CycleFormSheetState extends ConsumerState<CycleFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: AppColors.dangerSoft,
+                      color: palette.dangerSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline_rounded,
-                            size: 18, color: AppColors.danger),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: palette.danger,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _error!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.danger,
+                              color: palette.danger,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

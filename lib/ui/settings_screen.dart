@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,10 +9,14 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/recurring_service.dart';
 import '../data/reminder_settings.dart';
+import '../domain/appearance.dart';
 import '../domain/models.dart';
 import '../l10n/strings.dart';
+import '../l10n/strings_appearance.dart';
 import '../l10n/strings_reminders.dart';
 import '../state/providers.dart';
+import 'appearance_controls.dart';
+import 'chat_aliases_screen.dart';
 import 'hum.dart';
 import 'theme.dart';
 import 'trash_screen.dart';
@@ -27,6 +32,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _reminderBusy = false;
+  bool _appearanceBusy = false;
+  AppearanceConfig? _optimisticAppearance;
+  double? _dragScale;
 
   String _stamp() {
     final now = ref.read(ledgerServiceProvider).now;
@@ -36,6 +44,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _setLanguage(String? code) async {
     await ref.read(ledgerServiceProvider).setLanguageCode(code);
+  }
+
+  Size _logicalScreenSize(BuildContext context) {
+    // View metrics keep the real screen size before UiScaleView virtualizes
+    // MediaQuery for manual/non-1.0 scales.
+    final view = View.maybeOf(context);
+    if (view != null && view.devicePixelRatio > 0) {
+      final logical = view.physicalSize / view.devicePixelRatio;
+      if (logical.width > 0 && logical.height > 0) return logical;
+    }
+    return MediaQuery.sizeOf(context);
+  }
+
+  Future<void> _saveAppearance(
+    AppearanceConfig Function(AppearanceConfig current) mutate,
+  ) async {
+    if (_appearanceBusy) return;
+    final AppearanceConfig base =
+        _optimisticAppearance ?? ref.read(appearanceProvider);
+    final next = mutate(base);
+    final ap = context.apS;
+    setState(() {
+      _optimisticAppearance = next;
+      _appearanceBusy = true;
+    });
+    try {
+      await ref.read(ledgerServiceProvider).saveAppearance(next);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _optimisticAppearance = null);
+        showAppSnack(context, ap.appearanceSaveFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _appearanceBusy = false);
+    }
+  }
+
+  Future<void> _commitManualScale(double raw) async {
+    await _saveAppearance(
+      (current) => current.copyWith(
+        scaleMode: UiScaleMode.manual,
+        manualScale: normalizeManualScale(raw),
+      ),
+    );
+    if (mounted) setState(() => _dragScale = null);
+  }
+
+  void _openChatAliases() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ChatAliasesScreen()));
   }
 
   ReminderSettings _currentReminders() {
@@ -98,16 +157,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final parts = value.split(':');
     final hour = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 0 : 0;
     final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-    return (
-      hour: hour.clamp(0, 23),
-      minute: minute.clamp(0, 59),
-    );
+    return (hour: hour.clamp(0, 23), minute: minute.clamp(0, 59));
   }
 
   Future<void> _pickReminderTime({
     required String currentValue,
     required ReminderSettings Function(ReminderSettings current, String value)
-        apply,
+    apply,
   }) async {
     if (_reminderBusy) return;
     final parsed = _parseTime(currentValue);
@@ -217,9 +273,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
+    final ap = context.apS;
     final settings = ref.watch(settingsProvider).valueOrNull ?? const {};
     final languageCode = settings['language'];
     final reminders = ReminderSettings.fromMap(settings);
+    final persistedAppearance = ref.watch(appearanceProvider);
+    if (_optimisticAppearance == persistedAppearance) {
+      _optimisticAppearance = null;
+    }
+    final appearance = _optimisticAppearance ?? persistedAppearance;
+    final draggingScale = _dragScale;
+    final manualSelected =
+        draggingScale != null || appearance.scaleMode == UiScaleMode.manual;
+    final shownManualScale = draggingScale ?? appearance.manualScale;
+    final effectiveScale =
+        draggingScale ??
+        resolveUiScale(_logicalScreenSize(context), appearance);
+    final scaleSummary = manualSelected
+        ? ap.scaleManualSummary(shownManualScale)
+        : ap.scaleAutoSummary(effectiveScale);
+    final sliderValue = shownManualScale
+        .clamp(minUiScale, maxUiScale)
+        .toDouble();
+    final scalePresets = <({String key, double scale, String label})>[
+      (key: 'ui_scale_preset_90', scale: 0.90, label: ap.scaleSmall),
+      (key: 'ui_scale_preset_100', scale: 1.00, label: ap.scaleNormal),
+      (key: 'ui_scale_preset_110', scale: 1.10, label: ap.scaleLarge),
+      (key: 'ui_scale_preset_120', scale: 1.20, label: ap.scaleExtraLarge),
+    ];
     final deletedCount =
         ref.watch(deletedLedgerEntriesProvider).valueOrNull?.length ?? 0;
     final rm = context.rmS;
@@ -268,6 +350,165 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 22),
+                SectionHeader(title: ap.appearanceTitle),
+                AppCard(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ap.paletteSectionLabel,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      PalettePicker(
+                        selectedId: appearance.paletteId,
+                        onSelected: _appearanceBusy
+                            ? null
+                            : (id) => unawaited(
+                                _saveAppearance(
+                                  (current) =>
+                                      current.copyWith(paletteId: id),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Divider(height: 1),
+                      const SizedBox(height: 14),
+                      Text(
+                        ap.scaleSectionLabel,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(
+                            manualSelected
+                                ? Icons.tune_rounded
+                                : Icons.aspect_ratio_rounded,
+                            size: 16,
+                            color: palette.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              scaleSummary,
+                              key: const Key('ui_scale_summary'),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          HumSelectPill(
+                            key: const Key('ui_scale_auto_button'),
+                            label: ap.scaleAuto,
+                            icon: Icons.aspect_ratio_rounded,
+                            selected:
+                                appearance.scaleMode == UiScaleMode.auto &&
+                                draggingScale == null,
+                            dense: true,
+                            onTap: _appearanceBusy
+                                ? null
+                                : () {
+                                    if (_dragScale != null) {
+                                      setState(() => _dragScale = null);
+                                    }
+                                    unawaited(
+                                      _saveAppearance(
+                                        (current) => current.copyWith(
+                                          scaleMode: UiScaleMode.auto,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                          ),
+                          for (final preset in scalePresets)
+                            HumSelectPill(
+                              key: Key(preset.key),
+                              label: preset.label,
+                              selected:
+                                  manualSelected &&
+                                  (shownManualScale - preset.scale).abs() <
+                                      0.001,
+                              dense: true,
+                              onTap: _appearanceBusy
+                                  ? null
+                                  : () {
+                                      if (_dragScale != null) {
+                                        setState(() => _dragScale = null);
+                                      }
+                                      unawaited(
+                                        _saveAppearance(
+                                          (current) => current.copyWith(
+                                            scaleMode: UiScaleMode.manual,
+                                            manualScale: preset.scale,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 5,
+                          activeTrackColor: palette.ink,
+                          inactiveTrackColor: palette.paper3,
+                          thumbColor: palette.ink,
+                          overlayColor: palette.ink.withAlpha(22),
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 9,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 18,
+                          ),
+                          disabledActiveTrackColor: palette.edge,
+                          disabledInactiveTrackColor: palette.paper3,
+                          disabledThumbColor: palette.muted,
+                        ),
+                        child: Slider(
+                          key: const Key('ui_scale_slider'),
+                          min: minUiScale,
+                          max: maxUiScale,
+                          divisions: 7,
+                          value: sliderValue,
+                          onChanged: _appearanceBusy
+                              ? null
+                              : (value) => setState(() => _dragScale = value),
+                          onChangeEnd: _appearanceBusy
+                              ? null
+                              : _commitManualScale,
+                        ),
+                      ),
+                      Text(
+                        ap.scaleNote,
+                        style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SectionHeader(title: ap.chatSectionTitle),
+                AppCard(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                  child: _ActionRow(
+                    key: const Key('settings_chat_aliases_button'),
+                    icon: Icons.alternate_email_rounded,
+                    label: ap.chatAliasesTitle,
+                    subtitle: ap.chatAliasesSubtitle,
+                    onTap: _openChatAliases,
+                  ),
+                ),
+                const SizedBox(height: 22),
                 SectionHeader(title: rm.notificationsSectionTitle),
                 AppCard(
                   padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
@@ -279,8 +520,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         label: rm.remindersTitle,
                         subtitle: rm.notificationsLocalNote,
                         value: reminders.enabled,
-                        onChanged:
-                            _reminderBusy ? null : _setNotificationsEnabled,
+                        onChanged: _reminderBusy
+                            ? null
+                            : _setNotificationsEnabled,
                       ),
                       if (reminders.enabled) ...[
                         const Divider(height: 1),
@@ -293,11 +535,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onTap: _reminderBusy
                               ? null
                               : () => _pickReminderTime(
-                                    currentValue: reminders.reminderTime,
-                                    apply: (current, value) => current.copyWith(
-                                      reminderTime: value,
-                                    ),
-                                  ),
+                                  currentValue: reminders.reminderTime,
+                                  apply: (current, value) =>
+                                      current.copyWith(reminderTime: value),
+                                ),
                         ),
                         const Divider(height: 1, indent: 40),
                         _ToggleRow(
@@ -307,10 +548,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onChanged: _reminderBusy
                               ? null
                               : (value) => _mutateReminders(
-                                    (current) => current.copyWith(
-                                      dailyCheckinEnabled: value,
-                                    ),
+                                  (current) => current.copyWith(
+                                    dailyCheckinEnabled: value,
                                   ),
+                                ),
                         ),
                         if (reminders.dailyCheckinEnabled)
                           _TimeRow(
@@ -321,12 +562,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             onTap: _reminderBusy
                                 ? null
                                 : () => _pickReminderTime(
-                                      currentValue: reminders.dailyCheckinTime,
-                                      apply: (current, value) =>
-                                          current.copyWith(
-                                            dailyCheckinTime: value,
-                                          ),
+                                    currentValue: reminders.dailyCheckinTime,
+                                    apply: (current, value) => current.copyWith(
+                                      dailyCheckinTime: value,
                                     ),
+                                  ),
                           ),
                         const Divider(height: 1, indent: 40),
                         _ToggleRow(
@@ -336,10 +576,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onChanged: _reminderBusy
                               ? null
                               : (value) => _mutateReminders(
-                                    (current) => current.copyWith(
-                                      weeklyRecapEnabled: value,
-                                    ),
+                                  (current) => current.copyWith(
+                                    weeklyRecapEnabled: value,
                                   ),
+                                ),
                         ),
                         if (reminders.weeklyRecapEnabled) ...[
                           Padding(
@@ -364,10 +604,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     onTap: _reminderBusy
                                         ? null
                                         : () => _mutateReminders(
-                                              (current) => current.copyWith(
-                                                weeklyRecapDay: day,
-                                              ),
+                                            (current) => current.copyWith(
+                                              weeklyRecapDay: day,
                                             ),
+                                          ),
                                   ),
                               ],
                             ),
@@ -380,12 +620,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             onTap: _reminderBusy
                                 ? null
                                 : () => _pickReminderTime(
-                                      currentValue: reminders.weeklyRecapTime,
-                                      apply: (current, value) =>
-                                          current.copyWith(
-                                            weeklyRecapTime: value,
-                                          ),
+                                    currentValue: reminders.weeklyRecapTime,
+                                    apply: (current, value) => current.copyWith(
+                                      weeklyRecapTime: value,
                                     ),
+                                  ),
                           ),
                         ],
                         Padding(
@@ -410,7 +649,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       Text(
                         s.settingsBackupDesc,
-                        style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.45,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       _ActionRow(
@@ -429,12 +670,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         icon: Icons.settings_backup_restore_rounded,
                         label: s.settingsRestoreFile,
                         subtitle: s.settingsRestoreFileDesc,
-                        color: AppColors.danger,
+                        color: palette.danger,
                         trailing: _busy
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : null,
                         onTap: _busy ? null : _restoreFromFile,
@@ -465,7 +708,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   child: Text(
                     s.settingsPrivacyBody,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                       height: 1.5,
                     ),
                   ),
@@ -509,17 +752,14 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: selected ? AppColors.ink : AppColors.muted,
-            ),
+            Icon(icon, size: 20, color: selected ? palette.ink : palette.muted),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -528,19 +768,14 @@ class _OptionRow extends StatelessWidget {
                   fontFamily: 'Chillax',
                   fontSize: 14.5,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: AppColors.ink,
+                  color: palette.ink,
                 ),
               ),
             ),
             if (selected)
-              const Icon(Icons.check_circle_rounded,
-                  color: AppColors.ink, size: 21)
+              Icon(Icons.check_circle_rounded, color: palette.ink, size: 21)
             else
-              const Icon(
-                Icons.circle_outlined,
-                color: AppColors.edge,
-                size: 21,
-              ),
+              Icon(Icons.circle_outlined, color: palette.edge, size: 21),
           ],
         ),
       ),
@@ -569,7 +804,8 @@ class _ActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg = color ?? AppColors.ink;
+    final palette = context.hum;
+    final fg = color ?? palette.ink;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -577,10 +813,7 @@ class _ActionRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
         child: Row(
           children: [
-            SizedBox(
-              width: 36,
-              child: Icon(icon, size: 21, color: fg),
-            ),
+            SizedBox(width: 36, child: Icon(icon, size: 21, color: fg)),
             const SizedBox(width: 6),
             Expanded(
               child: Column(
@@ -598,7 +831,9 @@ class _ActionRow extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
                         subtitle!,
-                        style: theme.textTheme.bodySmall?.copyWith(height: 1.35),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.35,
+                        ),
                       ),
                     ),
                 ],
@@ -608,7 +843,7 @@ class _ActionRow extends StatelessWidget {
             trailing ??
                 Icon(
                   Icons.chevron_right_rounded,
-                  color: onTap == null ? AppColors.edge : AppColors.muted,
+                  color: onTap == null ? palette.edge : palette.muted,
                 ),
           ],
         ),
@@ -658,10 +893,7 @@ class _ToggleRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Switch(
-              value: value,
-              onChanged: onChanged,
-            ),
+            Switch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -686,6 +918,7 @@ class _TimeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     final enabled = onTap != null;
     return InkWell(
       onTap: onTap,
@@ -698,7 +931,7 @@ class _TimeRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 36,
-                child: Icon(icon, size: 20, color: AppColors.muted),
+                child: Icon(icon, size: 20, color: palette.muted),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -712,11 +945,7 @@ class _TimeRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(value, style: theme.textTheme.titleSmall),
               const SizedBox(width: 4),
-              const Icon(
-                Icons.schedule_rounded,
-                size: 18,
-                color: AppColors.muted,
-              ),
+              Icon(Icons.schedule_rounded, size: 18, color: palette.muted),
             ],
           ),
         ),

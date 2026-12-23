@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/date_keys.dart';
+import '../domain/appearance.dart';
 import '../domain/chat_payload.dart';
 import '../domain/debt_plan_math.dart';
 import '../domain/filter_state.dart';
@@ -204,6 +205,16 @@ class LedgerService {
         throw LedgerException('aliasConflict', detail: row.alias);
       }
     }
+    // Legacy backups may restore a group without canonical alias rows; its
+    // display name still must stay reserved for that group.
+    final groups = await db.select(db.expenseGroups).get();
+    for (final group in groups) {
+      if (excludeGroupId != null && group.id == excludeGroupId) continue;
+      final nameTerm = normalizeAlias(group.name);
+      if (nameTerm.isNotEmpty && terms.contains(nameTerm)) {
+        throw LedgerException('aliasConflict', detail: nameTerm);
+      }
+    }
   }
 
   void _validateCycleStart(String? cycleStartDate) {
@@ -371,6 +382,35 @@ class LedgerService {
         updatedAt: Value(now),
       ),
     );
+  }
+
+  /// Replaces extra group aliases while keeping the group name, schedule, icon,
+  /// color, and archived state untouched. Uses the same normalization and
+  /// collision rules as [createGroup] and [updateGroup].
+  Future<void> setGroupAliases(String groupId, List<String> aliases) async {
+    final group = await getGroup(groupId);
+    if (group == null) throw const LedgerException('groupNotFound');
+    final terms = _collectTerms(group.name, aliases);
+    await _assertAliasesAvailable(terms, excludeGroupId: groupId);
+    final timestamp = now;
+    await db.transaction(() async {
+      await (db.delete(db.groupAliases)
+            ..where((t) => t.groupId.equals(groupId)))
+          .go();
+      for (final term in terms) {
+        await db.into(db.groupAliases).insert(
+              GroupAliasesCompanion.insert(
+                id: _uuid.v4(),
+                groupId: groupId,
+                alias: term,
+                createdAt: timestamp,
+              ),
+            );
+      }
+      await (db.update(db.expenseGroups)
+            ..where((t) => t.id.equals(groupId)))
+          .write(ExpenseGroupsCompanion(updatedAt: Value(timestamp)));
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1315,8 +1355,10 @@ class LedgerService {
                 ..where((t) => t.id.equals(linkedDebt.personId)))
               .getSingleOrNull();
       final personChanged = newDirection != null &&
-          normalizeAlias(draft.personName ?? '') !=
-              linkedPerson?.normalizedName;
+          !(await _inputResolvesToPerson(
+            draft.personName ?? '',
+            linkedPerson,
+          ));
       final lockedChanged = draft.amount != existing.amount ||
           draft.occurredOn != existing.occurredOn ||
           newDirection != existingDirection ||
@@ -1370,8 +1412,10 @@ class LedgerService {
                   ..where((t) => t.id.equals(linkedDebt.personId)))
                 .getSingleOrNull();
         final personName = _prettyName(draft.personName ?? '');
-        final samePerson = linkedPerson != null &&
-            linkedPerson.normalizedName == normalizeAlias(personName);
+        final samePerson = await _inputResolvesToPerson(
+          personName,
+          linkedPerson,
+        );
         if (samePerson && linked.kind == newKind) {
           await (db.update(db.debtLedgerEntries)
                 ..where((t) => t.id.equals(linked.id)))
@@ -1879,9 +1923,80 @@ class LedgerService {
   Future<Person?> findPersonByName(String rawName) async {
     final normalized = normalizeAlias(rawName);
     if (normalized.isEmpty) return null;
-    return (db.select(db.people)
+    final byCanonicalName = await (db.select(db.people)
           ..where((t) => t.normalizedName.equals(normalized)))
         .getSingleOrNull();
+    if (byCanonicalName != null) return byCanonicalName;
+    final alias = await (db.select(db.personAliases)
+          ..where((t) => t.alias.equals(normalized)))
+        .getSingleOrNull();
+    if (alias == null) return null;
+    return (db.select(db.people)
+          ..where((t) => t.id.equals(alias.personId)))
+        .getSingleOrNull();
+  }
+
+  /// Whether [rawName] refers to [person] as a canonical name or an alias.
+  Future<bool> _inputResolvesToPerson(String rawName, Person? person) async {
+    if (person == null) return false;
+    final resolved = await findPersonByName(rawName);
+    return resolved?.id == person.id;
+  }
+
+  /// Replaces aliases for an existing person. Aliases are normalized; empty/
+  /// duplicate entries and an alias equal to the person's own canonical name
+  /// are ignored. Rejects collisions with another person's canonical name or
+  /// alias using [LedgerException] `aliasConflict` with the normalized term as
+  /// detail, and overlong aliases after normalization (over 60 chars) with
+  /// `aliasTooLong`.
+  Future<void> setPersonAliases(String personId, List<String> aliases) async {
+    final person = await (db.select(db.people)
+          ..where((t) => t.id.equals(personId)))
+        .getSingleOrNull();
+    if (person == null) throw const LedgerException('personNotFound');
+
+    final ownName = normalizeAlias(person.name);
+    final normalizedAliases = <String>[];
+    for (final raw in aliases) {
+      final normalized = normalizeAlias(raw);
+      if (normalized.isEmpty) continue;
+      if (normalized == ownName) continue;
+      if (normalized.length > 60) {
+        throw const LedgerException('aliasTooLong');
+      }
+      if (normalizedAliases.contains(normalized)) continue;
+      normalizedAliases.add(normalized);
+    }
+
+    final takenByOthers = <String>{};
+    for (final other in await db.select(db.people).get()) {
+      if (other.id != personId) takenByOthers.add(other.normalizedName);
+    }
+    for (final row in await db.select(db.personAliases).get()) {
+      if (row.personId != personId) takenByOthers.add(row.alias);
+    }
+    for (final term in normalizedAliases) {
+      if (takenByOthers.contains(term)) {
+        throw LedgerException('aliasConflict', detail: term);
+      }
+    }
+
+    final timestamp = now;
+    await db.transaction(() async {
+      await (db.delete(db.personAliases)
+            ..where((t) => t.personId.equals(personId)))
+          .go();
+      for (final alias in normalizedAliases) {
+        await db.into(db.personAliases).insert(
+              PersonAliasesCompanion.insert(
+                id: _uuid.v4(),
+                personId: personId,
+                alias: alias,
+                createdAt: timestamp,
+              ),
+            );
+      }
+    });
   }
 
   Future<Person> _getOrCreatePerson(String rawName) async {
@@ -2073,6 +2188,16 @@ class LedgerService {
   // Settings
   // -------------------------------------------------------------------------
 
+  /// Persists appearance settings atomically so the UI updates in one batch.
+  Future<void> saveAppearance(AppearanceConfig config) async {
+    final normalized = AppearanceConfig.fromSettings(config.toSettingsMap());
+    await db.transaction(() async {
+      for (final entry in normalized.toSettingsMap().entries) {
+        await db.upsertSetting(entry.key, entry.value);
+      }
+    });
+  }
+
   Future<void> setLanguageCode(String? code) async {
     if (code == null || code.isEmpty) {
       await (db.delete(db.appSettings)..where((t) => t.key.equals('language')))
@@ -2137,6 +2262,7 @@ class LedgerService {
       }
     }
     final people = await db.select(db.people).get();
+    final personAliases = await db.select(db.personAliases).get();
     final debts = await db.select(db.debts).get();
     final debtEntries = await db.select(db.debtLedgerEntries).get();
     final chats = await db.select(db.chatMessages).get();
@@ -2152,7 +2278,7 @@ class LedgerService {
 
     final data = <String, dynamic>{
       'app': 'broke_buddy',
-      'version': 5,
+      'version': 6,
       'exportedAt': now.toUtc().toIso8601String(),
       'groups': [
         for (final g in groups)
@@ -2231,6 +2357,15 @@ class LedgerService {
             'name': p.name,
             'normalizedName': p.normalizedName,
             'createdAt': p.createdAt.toIso8601String(),
+          },
+      ],
+      'personAliases': [
+        for (final a in personAliases)
+          {
+            'id': a.id,
+            'personId': a.personId,
+            'alias': a.alias,
+            'createdAt': a.createdAt.toIso8601String(),
           },
       ],
       'debts': [
@@ -2402,7 +2537,11 @@ class LedgerService {
     final version = decoded is Map ? decoded['version'] : null;
     if (decoded is! Map<String, dynamic> ||
         decoded['app'] != 'broke_buddy' ||
-        (version != 2 && version != 3 && version != 4 && version != 5)) {
+        (version != 2 &&
+            version != 3 &&
+            version != 4 &&
+            version != 5 &&
+            version != 6)) {
       throw const LedgerException('backupInvalid');
     }
 
@@ -2423,6 +2562,7 @@ class LedgerService {
       final entries = list('ledgerEntries');
       final entryAttachments = list('entryAttachments');
       final people = list('people');
+      final personAliases = list('personAliases');
       final debts = list('debts');
       final debtEntries = list('debtEntries');
       final chats = list('chatMessages');
@@ -2529,6 +2669,16 @@ class LedgerService {
                   name: p['name'] as String,
                   normalizedName: p['normalizedName'] as String,
                   createdAt: _dt(p['createdAt']) ?? now,
+                ),
+              );
+        }
+        for (final a in personAliases) {
+          await db.into(db.personAliases).insert(
+                PersonAliasesCompanion.insert(
+                  id: a['id'] as String,
+                  personId: a['personId'] as String,
+                  alias: a['alias'] as String,
+                  createdAt: _dt(a['createdAt']) ?? now,
                 ),
               );
         }

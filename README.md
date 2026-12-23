@@ -19,7 +19,9 @@ Broke Buddy replaces messy monthly notes with **periodic expense groups**, optio
 - **Optional budgets** — set a budget on any group period, or leave it without one. Past periods keep their own budget snapshot. No rollover in v1.
 - **Expense-linked debts** — an expense can be marked as a debt in two directions: **I owe** someone or **owed to me**. The expense still counts once in expenses and group budgets, while a linked debt entry appears on the Debts page. Expense rows in Group detail and Summary show live status pills — Unpaid, Partly paid with the remaining amount, or Paid — as payments are recorded. Payments are allocated oldest-first (FIFO) per person + direction. On the edit form, an unpaid linked expense syncs its debt entry; once payments exist, the debt link, person, amount, and date lock until those payments are removed.
 - **Summary** — arbitrary date range with presets, all-time, or a custom range; income, expenses, **gross flow** (Arus kotor — only the unpaid portion of debt-linked expenses is excluded, so partial/full payments count in), net flow, spending by group, entries (sortable newest/oldest/largest), and current debt totals. Filters live behind the tune icon in a top-down panel and persist across restarts until changed or reset.
-- **Debts** — track money you owe and money owed to you per person, partial repayments, and history with safe deletion rules. Filters live behind the tune icon in a top-down panel and persist across restarts: date range (Today, 7 days, 30 days, This month, Last month, All time, Custom), direction (All / I owe / Owed to me), status (Active / Paid / All), and sort (largest/smallest balance, newest/oldest activity, name A–Z). Date ranges use **as-of-end balances**: Active is the outstanding balance as of the range's end date, and Paid means settled during the range; debt detail history follows the same cutoff.
+- **Debts** — the main Debts page always shows **active debts only**. Filters behind the tune icon persist across restarts: date range (Today, 7 days, 30 days, This month, Last month, All time, Custom), direction (All / I owe / Owed to me), and sort (largest/smallest balance, newest/oldest activity, name A–Z). Date ranges use **as-of-end balances**: a debt is active when its outstanding balance at the range's end date is above zero. A **History** button in the header opens the complete debt history: active and settled accounts, status filters (All / Active / Paid), direction filters, account/transaction counts, and every borrow/repay/lend/collect transaction with notes and linked-expense origins. Tapping an account in History opens its full all-time detail and actions.
+- **Appearance** — Settings > Appearance offers four curated Hum palettes (Hum Pear, Harbor Sky, Matcha Oat, Clay Paper), each defining paper, card, ink, field, link/focus, and semantic success/warning/danger colours with contrast-checked roles. Interface scale supports an automatic default based on the phone's shortest logical side (`0.90` compact below 340dp, `0.95` up to 359dp, `1.00` for 360–429dp, `1.05` up to 599dp, `1.08` above) or manual 85%–120% presets/slider. Scaling zooms the whole interface, not just fonts, while preserving system text scaling, safe areas, and keyboard insets. Both settings apply live and persist across restarts and JSON backups.
+- **Chat aliases** — a central Settings > Chat aliases screen edits extra chat names for every group and every person/debt. People aliases are shared across all debt commands (`pinjam`, `bayar utang`, `utang`, `piutang`, `terima`) and linked-debt expenses, and can also be edited directly from the debt detail sheet. Aliases are normalized, unique per namespace (groups vs people), can be multi-word, and never rewrite existing history. Canonical names always keep working; built-in command words remain fixed. The Format sheet lists people and aliases the chat understands.
 - **Daily safe-to-spend** — a deterministic daily allowance built from the remaining budget of every active budgeted group, divided by the inclusive days left in that group's current period and rounded down per group. It appears as a compact strip in Chat, on group cards and detail, in Summary, and on the Android widget; tapping any summary opens the per-group breakdown. Overspent groups contribute zero and unbudgeted groups are excluded.
 - **Recurring transactions & bill reminders** — create monthly or weekly rules for plain expenses or income. Choose auto-post or review-first: auto rules post an entry dated on the due date and append a `Recurring` receipt to Chat; review rules create a Confirm/Skip card in Chat. Missed dues are caught up idempotently when the app, the widget, or the period check runs, and already-posted entries stay untouched when a rule is edited. Auto-posting is catch-up based, not a background daemon. Rules support an optional end date, pause/resume, and bill reminders with 0/1/3/7-day lead times.
 - **Templates & quick repeat** — save an expense or income as a template from the entry form or the template manager in Chat. Templates appear as one-tap chips with Undo; pin up to two templates for the Android widget. Up to two pinned templates sync to the widget and fill type, group, amount, and note before Catat. `Ulangi` on Group detail rows reopens the entry form prefilled for today.
@@ -32,12 +34,12 @@ Broke Buddy replaces messy monthly notes with **periodic expense groups**, optio
 - **Deleted chat receipts** — soft-deleting an entry marks its chat receipt row with `Dihapus` / `Deleted` (muted strikethrough amount) live; legacy receipts fall back to matching by chat message + snapshot fields. Receipts also show `Widget` and `Recurring` badges and a quick-settle action for live linked debts.
 - **Android home-screen widget** — resizable quick-add widget with a single cycling Expense/Income button, `◀ group ▶` selector for active groups, safe-to-spend line, up to two pinned template buttons, pending amount display, `+1k` / `+5k` / `+10k` / `+50k` buttons, Reset, and Catat. Saves through the same `LedgerService` rules via a cached headless Flutter engine, processes due recurring rules first, appends a receipt card to Chat automatically, and shows a `Widget` badge on receipts, Group detail entries, and Summary entries. Safe-to-spend is refreshed after a widget save and hidden when its date is stale. The app syncs active groups, labels, safe-to-spend, and pinned templates over a method channel; open the app once after installing so the widget has groups to choose from.
 - **Bilingual UI** — Bahasa Indonesia and English, following the device or overridden in Settings. Parser commands/aliases accept both languages. New features use typed feature string classes with Indonesian and English implementations.
-- **Backup** — share a JSON backup (full restore; format v5, accepts v2/v3/v4 backups too), share CSV entries, or restore from a JSON file. v5 includes templates, recurring rules and occurrences, savings goals and contributions, trash snapshots, and debt plan fields. Attachments are embedded as base64 in JSON backups so restores stay complete. Files are generated on-device and only leave through the OS share sheet you choose.
+- **Backup** — share a JSON backup (full restore; format v6, accepts v2/v3/v4/v5 backups too), share CSV entries, or restore from a JSON file. v6 adds person aliases; appearance settings travel in the existing settings list. Backups also include templates, recurring rules and occurrences, savings goals and contributions, trash snapshots, and debt plan fields. Attachments are embedded as base64 in JSON backups so restores stay complete. Files are generated on-device and only leave through the OS sheet you choose.
 - **Design** — Hallmark redesign in the **Hum** theme: pear-yellow field figures, cream grained paper, torn sheet edges and tape, card-stock controls that press down, blue links, mint growth, a custom cut-paper character logo, and Chillax type throughout. The logo appears in the Chat header, Settings, Android launcher/adaptive icons, Windows app icon, the Android launch screen, and the in-app splash with the **Broke Buddy** wordmark.
 
 ### Visual system (Hallmark · Hum)
 
-- **Tokens:** `lib/ui/hum_tokens.dart` (paper, card, ink, rule, edge, fringe, pear, pearDeep, blue, coral, mint, mintSoft, sand, sugar, danger, amber). No screen declares a raw colour.
+- **Tokens:** `lib/ui/hum_palette.dart` defines the runtime `HumPalette` `ThemeExtension` and four palettes; `lib/ui/hum_tokens.dart` keeps the fixed group paper-stock data. Screens resolve colors through `context.hum`, never raw literals or static color classes.
 - **Type:** bundled `Chillax` Medium (500) and SemiBold (600) in `assets/fonts/` via Fontshare; labels are sentence case and untracked, code snippets alone use monospace.
 - **Surfaces:** `lib/ui/hum.dart` supplies the grained backdrop, torn-edge clipper, taped sheets, card-stock pressable buttons, selected ink pills, and the paper-group list. Sheets open as torn-top paper; chat receipts end in torn-bottom paper.
 - **Icons:** no emoji in the UI. Groups and people are letter tiles in Hum paper stocks; empty states are typographic paper slips. The database `emoji` column remains only so older backups still restore; stored colours map onto Hum paper stocks.
@@ -109,7 +111,7 @@ lib/
   app.dart                  MaterialApp, theme, locale override, widget sync bridge
   core/                     date keys, money/date formatters
   data/
-    database.dart           Drift tables + queries, schema v5 (+ database.g.dart)
+    database.dart           Drift tables + queries, schema v6 (+ database.g.dart)
     ledger_service.dart     seeding, periods, validation, trash/restore, backup
     recurring_service.dart  recurring rule CRUD + idempotent due processing
     template_service.dart   entry templates + one-tap/widget saving
@@ -131,16 +133,23 @@ lib/
     recurrence_math.dart    monthly/weekly recurrence + month clamping
     debt_plan_math.dart     debt due status + installment due-date advancement
     insights.dart           safe-to-spend, forecasts, recaps, goals, net-debt trend
+    appearance.dart         palette ids, tolerant appearance config, auto/manual scale math
     reminder_plan.dart      pure notification planning + stable ids
     group_icons.dart        bundled SVG group icon catalog
     filter_state.dart       persisted Summary/Debts filter models + JSON
   l10n/strings.dart         core Indonesian + English strings (+ per-feature string classes)
   state/providers.dart      Riverpod providers
   ui/
-    hum_tokens.dart         Hum palette, Hallmark stamp and paper stocks
+    hum_palette.dart        runtime HumPalette ThemeExtension + four curated palettes
+    hum_tokens.dart         fixed group paper-stock choices and helpers
+    ui_scale.dart           whole-interface virtual viewport + FittedBox zoom
     hum.dart                grain, torn edges, tape, pressable card stock, pills
-    theme.dart              Material theme built from Hum tokens + Chillax
+    theme.dart              Material theme built from the active HumPalette + Chillax
     widgets.dart            header, cards, group marks, date buttons, sheets
+    appearance_controls.dart palette picker cards + scale controls
+    chat_aliases_screen.dart chat alias manager for groups + people
+    alias_editor_sheet.dart shared group/person alias editor + chips
+    debt_history_screen.dart all debt accounts + transactions incl. settled
     amount_field.dart       expression-capable amount input + live preview
     template_widgets.dart   template chips, picker, manager + editor
     recurring_widgets.dart  recurring due card, manager + rule editor
@@ -171,7 +180,11 @@ test/
   insights_test.dart        safe-to-spend, forecasts, recaps, goals, net debt
   reminder_plan_test.dart   reminder triggers, ids, localized copy
   reminder_coordinator_test.dart settings, scheduling, skip-today, resync
-  schema_backup_v5_test.dart v4→v5 migration, backup v2–v5 compatibility
+  appearance_test.dart      appearance config, scale tiers, palette definitions
+  ui_scale_test.dart        virtual viewport scaling geometry + hit testing
+  palette_contrast_test.dart WCAG contrast checks for every palette
+  person_alias_test.dart    person/group aliases, resolution across chat commands
+  schema_backup_v5_test.dart v4→v6 migration, backup v2–v6 compatibility
   trash_test.dart           undo/restore, linked-debt snapshots, purge, tombstones
   savings_service_test.dart goals, contributions, validation
   debt_plan_service_test.dart due math, plan editing, quick settle
@@ -213,7 +226,8 @@ The Windows preview uses a phone-sized window and is intended only for fast UI i
 - Database file: the app support directory on the device (`broke_buddy.sqlite`).
 - No cloud sync, login, bank integration, OCR, or AI/LLM support.
 - Groups with entries are archived instead of deleted; periods with entries cannot be deleted; ledger entries are soft-deleted and kept in Trash for 30 days before automatic permanent removal.
-- JSON backup is the complete restore format (groups, periods, entries, people, debts, chat history, settings, templates, recurring rules/occurrences, savings goals/contributions, trash snapshots). CSV exports income/expense entries only. Backups from v2, v3, and v4 restore into schema v5 with empty defaults for new collections.
+- JSON backup is the complete restore format (groups, periods, entries, people, person aliases, debts, chat history, settings including appearance, templates, recurring rules/occurrences, savings goals/contributions, trash snapshots). CSV exports income/expense entries only. Backups from v2–v5 restore into schema v6 with empty defaults for new collections.
+- The native Android widget keeps its compact fixed Hum look; app palette and UI scale apply to the in-app interface, sheets, dialogs, and generated recap images, not the launcher widget. Built-in chat command keywords and date/amount grammar remain fixed; aliases cover group and person names.
 - Amounts are stored as integer rupiah; no decimals or multi-currency. Expression division evaluates with exact fractions and rounds half-up once to whole rupiah.
 - Budgets are evaluated per group period, not prorated across arbitrary report ranges. Safe-to-spend rounds down each group's daily allowance; forecast and recap math is deterministic and local.
 - Recurring auto-post is catch-up based on app launch/resume, widget save, and period checks; there is no always-on background posting service. Scheduled reminders still fire while the app is closed.

@@ -85,6 +85,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final groupsAsync = ref.watch(groupsProvider);
     final periodsAsync = ref.watch(periodsProvider);
     final entriesAsync = ref.watch(ledgerEntriesProvider);
@@ -145,7 +146,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           padding: const EdgeInsets.only(top: 48),
           child: EmptyState(
             glyph: 'G',
-            field: AppColors.sugar,
+            field: palette.sugar,
             title: s.groupEmptyTitle,
             body: s.groupEmptyBody,
             action: HumPressButton(
@@ -211,7 +212,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
             padding: const EdgeInsets.only(top: 48),
             child: EmptyState(
               glyph: 'G',
-              field: AppColors.sugar,
+              field: palette.sugar,
               title: s.groupEmptyTitle,
               body: s.groupEmptyBody,
               action: HumPressButton(
@@ -253,7 +254,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.transparent,
+      backgroundColor: palette.transparent,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 4),
@@ -276,8 +277,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                 tooltip: _showArchived
                     ? s.groupHideArchived
                     : s.groupShowArchived,
-                background: _showArchived ? AppColors.pear : null,
-                foreground: _showArchived ? AppColors.ink : null,
+                background: _showArchived ? palette.pear : null,
+                foreground: _showArchived ? palette.ink : null,
                 onTap: () => setState(() => _showArchived = !_showArchived),
               ),
               CircleIconButton(
@@ -376,6 +377,7 @@ class _GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final group = display.group;
@@ -445,7 +447,7 @@ class _GroupCard extends StatelessWidget {
                           Text(
                             daysLeftLabel,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.ink2,
+                              color: palette.ink2,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -458,17 +460,17 @@ class _GroupCard extends StatelessWidget {
               if (display.phase == _GroupPhase.upcoming)
                 Pill(
                   label: s.groupUpcoming,
-                  foreground: AppColors.blue,
-                  background: AppColors.sugar,
+                  foreground: palette.blue,
+                  background: palette.sugar,
                 )
               else if (display.phase == _GroupPhase.completed)
                 Pill(
                   label: s.groupCompleted,
-                  foreground: AppColors.muted,
-                  background: AppColors.paper2,
+                  foreground: palette.muted,
+                  background: palette.paper2,
                 )
               else
-                const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                Icon(Icons.chevron_right_rounded, color: palette.muted),
             ],
           ),
           if (display.phase == _GroupPhase.active && period != null) ...[
@@ -485,7 +487,7 @@ class _GroupCard extends StatelessWidget {
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink2,
+                          color: palette.ink2,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -520,7 +522,7 @@ class _GroupCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
+                        color: palette.ink,
                       ),
                     ),
                   ),
@@ -535,7 +537,7 @@ class _GroupCard extends StatelessWidget {
                       textAlign: TextAlign.end,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: budgetStatusColor(spent / budget),
+                        color: budgetStatusColor(spent / budget, palette),
                       ),
                     ),
                   ),
@@ -552,7 +554,7 @@ class _GroupCard extends StatelessWidget {
                       Text(
                         context.gS.safeOverspent,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.amberInk,
+                          color: palette.amberInk,
                           fontWeight: FontWeight.w600,
                         ),
                       )
@@ -562,7 +564,7 @@ class _GroupCard extends StatelessWidget {
                           formatRupiah(display.safe!.dailyAmount),
                         ),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.mintDeep,
+                          color: palette.mintDeep,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -587,7 +589,7 @@ class _GroupCard extends StatelessWidget {
                     '${s.groupBudgetLabel}: ${formatRupiah(upcoming.budgetAmount!)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
               ],
@@ -621,10 +623,11 @@ class _NoBudgetPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Pill(
       label: context.s.groupNoBudget,
-      foreground: AppColors.muted,
-      background: AppColors.surfaceAlt,
+      foreground: palette.muted,
+      background: palette.paper2,
     );
   }
 }

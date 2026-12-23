@@ -17,22 +17,14 @@ import 'data/ledger_service.dart';
 import 'data/notification_gateway.dart';
 import 'data/recurring_service.dart';
 import 'data/template_service.dart';
+import 'domain/appearance.dart';
 import 'domain/insights.dart';
 import 'domain/models.dart';
 import 'state/providers.dart';
-import 'ui/theme.dart';
+import 'ui/hum_palette.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: AppColors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
-      systemNavigationBarColor: AppColors.paper,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
   await initializeDateFormatting('id_ID');
   await initializeDateFormatting('en_US');
 
@@ -44,6 +36,23 @@ Future<void> main() async {
       PlatformDispatcher.instance.locale.languageCode == 'id' ? 'id' : 'en';
   await service.ensureSeeded(languageCode: deviceCode);
 
+  // Preload appearance before the first frame so saved palette and scale apply
+  // immediately without flashing the defaults.
+  final settingRows = await db.select(db.appSettings).get();
+  final initialAppearance = AppearanceConfig.fromSettings({
+    for (final row in settingRows) row.key: row.value,
+  });
+  final initialPalette = HumPalettes.byId(initialAppearance.paletteId);
+  SystemChrome.setSystemUIOverlayStyle(
+    SystemUiOverlayStyle(
+      statusBarColor: initialPalette.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: initialPalette.paper,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
+
   final NotificationGateway notificationGateway = Platform.isAndroid
       ? FlutterLocalNotificationGateway()
       : const NoopNotificationGateway();
@@ -54,6 +63,7 @@ Future<void> main() async {
         databaseProvider.overrideWithValue(db),
         attachmentStoreProvider.overrideWithValue(attachmentStore),
         notificationGatewayProvider.overrideWithValue(notificationGateway),
+        initialAppearanceProvider.overrideWithValue(initialAppearance),
       ],
       child: const BrokeBuddyApp(),
     ),

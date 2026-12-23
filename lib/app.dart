@@ -1,17 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/recurring_service.dart';
 import 'data/reminder_settings.dart';
 import 'data/widget_bridge.dart';
+import 'domain/appearance.dart';
 import 'state/providers.dart';
 import 'ui/hum.dart';
 import 'ui/shell.dart';
 import 'ui/splash_screen.dart';
 import 'ui/theme.dart';
+import 'ui/ui_scale.dart';
 import 'ui/widget_sync.dart';
 
 class BrokeBuddyApp extends ConsumerStatefulWidget {
@@ -80,6 +83,18 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
     final override = ref.read(localeOverrideProvider);
     return override?.languageCode ??
         WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+  }
+
+  void _applySystemUi(HumPalette palette) {
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: palette.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: palette.paper,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+    );
   }
 
   Future<void> _resyncReminders({String? localeCode}) async {
@@ -190,6 +205,16 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
   @override
   Widget build(BuildContext context) {
     final locale = ref.watch(localeOverrideProvider);
+    final appearance = ref.watch(appearanceProvider);
+    final palette = HumPalettes.byId(appearance.paletteId);
+    ref.listen<AppearanceConfig>(appearanceProvider, (previous, next) {
+      if (previous?.paletteId == next.paletteId) return;
+      final nextPalette = HumPalettes.byId(next.paletteId);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _applySystemUi(nextPalette);
+      });
+    });
     ref.listen<Locale?>(localeOverrideProvider, (previous, next) {
       final code = next?.languageCode ??
           WidgetsBinding.instance.platformDispatcher.locale.languageCode;
@@ -226,7 +251,7 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Broke Buddy',
-      theme: buildAppTheme(),
+      theme: buildAppTheme(palette),
       locale: locale,
       supportedLocales: const [Locale('en'), Locale('id')],
       localizationsDelegates: const [
@@ -234,7 +259,16 @@ class _BrokeBuddyAppState extends ConsumerState<BrokeBuddyApp>
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => HumBackdrop(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final scale = resolveUiScale(media.size, appearance);
+        return HumBackdrop(
+          child: UiScaleView(
+            scale: scale,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
       home: const WidgetSyncBridge(
         child: SplashGate(child: AppShell()),
       ),

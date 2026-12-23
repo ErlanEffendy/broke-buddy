@@ -55,43 +55,44 @@ class DebtDueBadge extends StatelessWidget {
   final DebtDueInfo info;
   final bool dense;
 
-  const DebtDueBadge({
-    super.key,
-    required this.info,
-    this.dense = false,
-  });
+  const DebtDueBadge({super.key, required this.info, this.dense = false});
 
   @override
   Widget build(BuildContext context) {
     if (info.state == DebtDueState.none) return const SizedBox.shrink();
     final dS = context.dS;
+    final palette = context.hum;
     final days = info.daysUntil ?? 0;
-    final (String label, Color foreground, Color background, IconData icon) =
-        switch (info.state) {
+    final (
+      String label,
+      Color foreground,
+      Color background,
+      IconData icon,
+    ) = switch (info.state) {
       DebtDueState.overdue => (
-          dS.debtDueOverdue(days.abs()),
-          AppColors.danger,
-          AppColors.dangerSoft,
-          Icons.error_outline_rounded,
-        ),
+        dS.debtDueOverdue(days.abs()),
+        palette.danger,
+        palette.dangerSoft,
+        Icons.error_outline_rounded,
+      ),
       DebtDueState.today => (
-          dS.debtDueToday,
-          AppColors.amberInk,
-          AppColors.sandSoft,
-          Icons.today_rounded,
-        ),
+        dS.debtDueToday,
+        palette.amberInk,
+        palette.sandSoft,
+        Icons.today_rounded,
+      ),
       DebtDueState.upcoming => (
-          dS.debtDueUpcoming(days),
-          AppColors.blue,
-          AppColors.sugar,
-          Icons.event_rounded,
-        ),
+        dS.debtDueUpcoming(days),
+        palette.blue,
+        palette.sugar,
+        Icons.event_rounded,
+      ),
       DebtDueState.none => (
-          '',
-          AppColors.muted,
-          AppColors.paper2,
-          Icons.event_rounded,
-        ),
+        '',
+        palette.muted,
+        palette.paper2,
+        Icons.event_rounded,
+      ),
     };
     return Pill(
       label: label,
@@ -121,11 +122,13 @@ class DebtPlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dS = context.dS;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final dueOn = debt.dueOn;
     final validDue = dueOn != null && isDateKeyValid(dueOn);
-    final hasPlan = validDue ||
+    final hasPlan =
+        validDue ||
         debt.installmentAmount != null ||
         debt.reminderDaysBefore != null;
     return AppCard(
@@ -147,8 +150,8 @@ class DebtPlanCard extends StatelessWidget {
               else
                 Pill(
                   label: dS.debtPlanNoDue,
-                  foreground: AppColors.muted,
-                  background: AppColors.paper2,
+                  foreground: palette.muted,
+                  background: palette.paper2,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,
@@ -205,6 +208,7 @@ class _PlanRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 0 : 6),
       child: Row(
@@ -219,7 +223,7 @@ class _PlanRow extends StatelessWidget {
               value,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink,
+                color: palette.ink,
               ),
             ),
           ),
@@ -254,9 +258,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
   String? _error;
 
   DebtPlanService get _service => DebtPlanService(
-        ref.read(databaseProvider),
-        ref.read(ledgerServiceProvider),
-      );
+    ref.read(databaseProvider),
+    ref.read(ledgerServiceProvider),
+  );
 
   @override
   void initState() {
@@ -287,8 +291,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
         _loading = false;
         _debt = debt;
         _dueOn = dueOn != null && isDateKeyValid(dueOn) ? dueOn : null;
-        _installmentController.text =
-            debt.installmentAmount == null ? '' : '${debt.installmentAmount}';
+        _installmentController.text = debt.installmentAmount == null
+            ? ''
+            : '${debt.installmentAmount}';
         _reminderEnabled = reminder != null;
         _reminderDays = reminder ?? 1;
         _hadPlan =
@@ -305,9 +310,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
 
   Future<void> _resyncReminders() async {
     try {
-      await ref.read(reminderCoordinatorProvider).resync(
-            localeCode: Localizations.localeOf(context).languageCode,
-          );
+      await ref
+          .read(reminderCoordinatorProvider)
+          .resync(localeCode: Localizations.localeOf(context).languageCode);
     } catch (_) {
       // Reminders are best-effort; the plan change is already saved.
     }
@@ -317,8 +322,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
     final today = dateOnly(ref.read(ledgerServiceProvider).now);
     final firstDate = DateTime(today.year - 1, today.month, today.day);
     final lastDate = DateTime(today.year + 10, today.month, today.day);
-    var initialDate =
-        _dueOn != null ? parseDateKey(_dueOn!) : addDays(today, 7);
+    var initialDate = _dueOn != null
+        ? parseDateKey(_dueOn!)
+        : addDays(today, 7);
     if (initialDate.isBefore(firstDate)) initialDate = firstDate;
     if (initialDate.isAfter(lastDate)) initialDate = lastDate;
     final picked = await showDatePicker(
@@ -421,6 +427,7 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
   Widget build(BuildContext context) {
     final s = context.s;
     final dS = context.dS;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
 
@@ -504,13 +511,10 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
                           onPressed: _busy
                               ? null
                               : () => setState(() {
-                                    _dueOn = null;
-                                    _error = null;
-                                  }),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: AppColors.muted,
-                          ),
+                                  _dueOn = null;
+                                  _error = null;
+                                }),
+                          icon: Icon(Icons.close_rounded, color: palette.muted),
                         ),
                       ],
                     ],
@@ -555,9 +559,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
                         onChanged: _busy
                             ? null
                             : (value) => setState(() {
-                                  _reminderEnabled = value;
-                                  _error = null;
-                                }),
+                                _reminderEnabled = value;
+                                _error = null;
+                              }),
                       ),
                     ],
                   ),
@@ -578,9 +582,9 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
                             onTap: _busy
                                 ? null
                                 : () => setState(() {
-                                      _reminderDays = lead;
-                                      _error = null;
-                                    }),
+                                    _reminderDays = lead;
+                                    _error = null;
+                                  }),
                           ),
                       ],
                     ),
@@ -604,15 +608,15 @@ class _DebtPlanSheetState extends ConsumerState<_DebtPlanSheet> {
                       child: TextButton.icon(
                         key: const Key('debt_plan_clear'),
                         onPressed: _busy ? null : _clearPlan,
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline_rounded,
                           size: 18,
-                          color: AppColors.danger,
+                          color: palette.danger,
                         ),
                         label: Text(
                           dS.debtPlanClear,
-                          style: const TextStyle(
-                            color: AppColors.danger,
+                          style: TextStyle(
+                            color: palette.danger,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -654,9 +658,9 @@ class _QuickSettleSheetState extends ConsumerState<_QuickSettleSheet> {
   String? _error;
 
   DebtPlanService get _service => DebtPlanService(
-        ref.read(databaseProvider),
-        ref.read(ledgerServiceProvider),
-      );
+    ref.read(databaseProvider),
+    ref.read(ledgerServiceProvider),
+  );
 
   bool get _isOwe => (_debt?.direction ?? DebtKeys.iOwe) == DebtKeys.iOwe;
 
@@ -677,9 +681,12 @@ class _QuickSettleSheetState extends ConsumerState<_QuickSettleSheet> {
     try {
       final service = _service;
       final debt = await service.getDebt(widget.debtId);
-      final person = debt == null ? null : await service.personForDebt(widget.debtId);
-      final balance =
-          debt == null ? 0 : await service.balanceForDebt(widget.debtId);
+      final person = debt == null
+          ? null
+          : await service.personForDebt(widget.debtId);
+      final balance = debt == null
+          ? 0
+          : await service.balanceForDebt(widget.debtId);
       if (!mounted) return;
       if (debt == null || person == null || balance <= 0) {
         setState(() {
@@ -707,9 +714,9 @@ class _QuickSettleSheetState extends ConsumerState<_QuickSettleSheet> {
 
   Future<void> _resyncReminders() async {
     try {
-      await ref.read(reminderCoordinatorProvider).resync(
-            localeCode: Localizations.localeOf(context).languageCode,
-          );
+      await ref
+          .read(reminderCoordinatorProvider)
+          .resync(localeCode: Localizations.localeOf(context).languageCode);
     } catch (_) {
       // Reminders are best-effort; the settlement is already saved.
     }
@@ -757,6 +764,7 @@ class _QuickSettleSheetState extends ConsumerState<_QuickSettleSheet> {
   Widget build(BuildContext context) {
     final s = context.s;
     final dS = context.dS;
+    final palette = context.hum;
     final theme = Theme.of(context);
 
     final title = _debt == null
@@ -804,7 +812,7 @@ class _QuickSettleSheetState extends ConsumerState<_QuickSettleSheet> {
     }
 
     final person = _person!;
-    final color = _isOwe ? AppColors.amberInk : AppColors.mintDeep;
+    final color = _isOwe ? palette.amberInk : palette.mintDeep;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -913,12 +921,12 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontSize: 14,
-            color: AppColors.ink2,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: palette.ink2),
     );
   }
 }
@@ -930,28 +938,25 @@ class _ErrorBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final theme = Theme.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: palette.dangerSoft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 18,
-            color: AppColors.danger,
-          ),
+          Icon(Icons.error_outline_rounded, size: 18, color: palette.danger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.danger,
+                color: palette.danger,
                 fontWeight: FontWeight.w600,
               ),
             ),

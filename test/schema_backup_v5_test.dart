@@ -141,16 +141,19 @@ void main() {
         reminderDaysBefore: Value(3),
       ),
     );
+    final person = await db.select(db.people).getSingle();
+    await service.setPersonAliases(person.id, ['Anto', 'anton g']);
     return food.id;
   }
 
-  test('export v5 includes new arrays and debt plan fields', () async {
+  test('export v6 includes new arrays, person aliases, and debt plan fields',
+      () async {
     await seedFrequentUseData();
     final json = await service.exportBackupJson();
     final decoded = jsonDecode(json) as Map<String, dynamic>;
 
     expect(decoded['app'], 'broke_buddy');
-    expect(decoded['version'], 5);
+    expect(decoded['version'], 6);
     for (final key in const [
       'groups',
       'aliases',
@@ -158,6 +161,7 @@ void main() {
       'ledgerEntries',
       'entryAttachments',
       'people',
+      'personAliases',
       'debts',
       'debtEntries',
       'chatMessages',
@@ -192,9 +196,23 @@ void main() {
         as Map<String, dynamic>;
     expect(goal.containsKey('archivedAt'), isTrue);
     expect(goal['archivedAt'], isNull);
+
+    final personAliases = decoded['personAliases'] as List;
+    expect(personAliases, hasLength(2));
+    expect(
+      personAliases.map((a) => (a as Map<String, dynamic>)['alias']).toSet(),
+      {'anto', 'anton g'},
+    );
+    for (final alias in personAliases) {
+      final map = alias as Map<String, dynamic>;
+      expect(map['id'], isA<String>());
+      expect(map['personId'], isNotEmpty);
+      expect(map['createdAt'], '2026-12-21T10:00:00.000');
+    }
   });
 
-  test('v5 backup round-trips every new table and debt plan fields', () async {
+  test('v6 backup round-trips every new table, aliases, and debt plan fields',
+      () async {
     final foodId = await seedFrequentUseData();
     final json = await service.exportBackupJson();
 
@@ -280,7 +298,21 @@ void main() {
     expect(debt.dueOn, '2027-01-15');
     expect(debt.installmentAmount, 50000);
     expect(debt.reminderDaysBefore, 3);
-    expect(await otherDb.select(otherDb.people).get(), hasLength(1));
+    final restoredPeople = await otherDb.select(otherDb.people).get();
+    expect(restoredPeople, hasLength(1));
+    final personAliases = await otherDb.select(otherDb.personAliases).get();
+    expect(personAliases, hasLength(2));
+    expect(
+      personAliases.map((a) => a.alias).toSet(),
+      {'anto', 'anton g'},
+    );
+    final anto = personAliases.firstWhere((a) => a.alias == 'anto');
+    expect(anto.personId, restoredPeople.single.id);
+    expect(anto.createdAt, clock);
+    expect(
+      (await other.findPersonByName('ANTO'))?.id,
+      restoredPeople.single.id,
+    );
     expect(await otherDb.getSetting('seeded'), 'true');
   });
 
@@ -306,6 +338,7 @@ void main() {
       'savingsGoals',
       'savingsContributions',
       'trashSnapshots',
+      'personAliases',
     ]) {
       decoded.remove(key);
     }
@@ -332,7 +365,29 @@ void main() {
     expect(await otherDb.select(otherDb.savingsGoals).get(), isEmpty);
     expect(await otherDb.select(otherDb.savingsContributions).get(), isEmpty);
     expect(await otherDb.select(otherDb.trashSnapshots).get(), isEmpty);
+    expect(await otherDb.select(otherDb.personAliases).get(), isEmpty);
     expect(await otherDb.getSetting('seeded'), 'true');
+  });
+
+  test('legacy v5 backup without personAliases restores empty defaults',
+      () async {
+    await seedFrequentUseData();
+    final decoded =
+        jsonDecode(await service.exportBackupJson()) as Map<String, dynamic>;
+    expect(decoded['version'], 6);
+    decoded['version'] = 5;
+    decoded.remove('personAliases');
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = LedgerService(otherDb, clock: () => clock);
+    await other.restoreBackupJson(jsonEncode(decoded));
+
+    expect((await other.allGroups()).length, 5);
+    expect(await otherDb.select(otherDb.people).get(), hasLength(1));
+    expect(await otherDb.select(otherDb.personAliases).get(), isEmpty);
+    expect(await otherDb.select(otherDb.entryTemplates).get(), hasLength(1));
+    expect(await other.findPersonByName('anto'), isNull);
   });
 
   test('legacy v2 minimal backup still restores', () async {
@@ -406,10 +461,12 @@ void main() {
     expect(await otherDb.select(otherDb.savingsGoals).get(), isEmpty);
     expect(await otherDb.select(otherDb.savingsContributions).get(), isEmpty);
     expect(await otherDb.select(otherDb.trashSnapshots).get(), isEmpty);
+    expect(await otherDb.select(otherDb.personAliases).get(), isEmpty);
     expect(await otherDb.getSetting('seeded'), 'true');
   });
 
-  test('v5 watchers expose new tables and soft-deleted entries', () async {
+  test('v6 watchers expose new tables, person aliases, and soft-deleted entries',
+      () async {
     await seedFrequentUseData();
     final food = (await service.allGroups()).firstWhere((g) => g.name == 'Makan');
     final receipts = await service.saveDrafts([
@@ -429,6 +486,11 @@ void main() {
     expect(await db.watchSavingsGoals().first, hasLength(1));
     expect(await db.watchSavingsContributions().first, hasLength(1));
     expect(await db.watchTrashSnapshots().first, hasLength(2));
+    final personAliases = await db.watchPersonAliases().first;
+    expect(
+      personAliases.map((a) => a.alias).toList(),
+      ['anto', 'anton g'],
+    );
     final deleted = await db.watchDeletedLedgerEntries().first;
     expect(deleted, hasLength(1));
     expect(deleted.single.id, receipts.single.entryId);
@@ -436,8 +498,8 @@ void main() {
     expect(await db.watchLedgerEntries().first, isEmpty);
   });
 
-  test('v4 database migrates to v5 with debt plan columns and new tables',
-      () async {
+  test('v4 database migrates to v6 with debt plan columns, new tables, and '
+      'person aliases', () async {
     final dir = Directory.systemTemp.createTempSync('broke_buddy_v4_');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File(p.join(dir.path, 'v4.sqlite'));
@@ -586,7 +648,7 @@ void main() {
 
     final versionRow =
         await migratedDb.customSelect('PRAGMA user_version').getSingle();
-    expect(versionRow.read<int>('user_version'), 5);
+    expect(versionRow.read<int>('user_version'), 6);
 
     final legacyGroup =
         await migratedDb.select(migratedDb.expenseGroups).getSingle();
@@ -692,5 +754,19 @@ void main() {
     final trash =
         await migratedDb.select(migratedDb.trashSnapshots).getSingle();
     expect(trash.linkedDebtJson, isNull);
+
+    await migratedDb.into(migratedDb.personAliases).insert(
+          PersonAliasesCompanion.insert(
+            id: 'alias-new',
+            personId: 'p1',
+            alias: 'anto',
+            createdAt: t1,
+          ),
+        );
+    final alias =
+        await migratedDb.select(migratedDb.personAliases).getSingle();
+    expect(alias.personId, 'p1');
+    expect(alias.alias, 'anto');
+    expect(alias.createdAt, t1);
   });
 }

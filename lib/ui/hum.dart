@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'hum_tokens.dart';
+import 'hum_palette.dart';
 
 /// Full-screen cream paper with fine grain and pale fibres. Every route sits
 /// on this ground, so no screen paints a flat grey background of its own.
@@ -13,13 +13,15 @@ class HumBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return ColoredBox(
-      color: AppColors.paper,
+      color: palette.paper,
       child: CustomPaint(
         painter: _PaperGrainPainter(
           seed: 7,
           intensity: 0.85,
           dark: false,
+          palette: palette,
         ),
         child: child,
       ),
@@ -28,7 +30,7 @@ class HumBackdrop extends StatelessWidget {
 }
 
 /// A sheet of Hum paper: solid tinted colour with deterministic grain and
-/// fibres painted over it. The colour is always a token from [AppColors].
+/// fibres painted over it. The colour is always a token from [HumPalette].
 class PaperSurface extends StatelessWidget {
   final Widget? child;
   final Color color;
@@ -53,11 +55,9 @@ class PaperSurface extends StatelessWidget {
         seed: seed,
         intensity: grain,
         dark: dark,
+        palette: context.hum,
       ),
-      child: ColoredBox(
-        color: color,
-        child: child ?? const SizedBox.expand(),
-      ),
+      child: ColoredBox(color: color, child: child ?? const SizedBox.expand()),
     );
     final radius = borderRadius ?? BorderRadius.zero;
     return ClipRRect(borderRadius: radius, child: painted);
@@ -68,11 +68,13 @@ class _PaperGrainPainter extends CustomPainter {
   final int seed;
   final double intensity;
   final bool dark;
+  final HumPalette palette;
 
   const _PaperGrainPainter({
     required this.seed,
     required this.intensity,
     required this.dark,
+    required this.palette,
   });
 
   @override
@@ -81,12 +83,9 @@ class _PaperGrainPainter extends CustomPainter {
     final rng = math.Random(seed);
     final area = size.width * size.height;
 
-    final speckCount =
-        ((area / 1600) * intensity).clamp(14.0, 220.0).round();
+    final speckCount = ((area / 1600) * intensity).clamp(14.0, 220.0).round();
     final speckPaint = Paint()
-      ..color = dark
-          ? AppColors.paper.withAlpha(18)
-          : AppColors.ink.withAlpha(11);
+      ..color = dark ? palette.paper.withAlpha(18) : palette.ink.withAlpha(11);
     for (var i = 0; i < speckCount; i++) {
       final x = rng.nextDouble() * size.width;
       final y = rng.nextDouble() * size.height;
@@ -100,8 +99,8 @@ class _PaperGrainPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 0.8
       ..color = dark
-          ? AppColors.paper.withAlpha(16)
-          : AppColors.fringe.withAlpha(165);
+          ? palette.paper.withAlpha(16)
+          : palette.fringe.withAlpha(165);
     for (var i = 0; i < fibreCount; i++) {
       final start = Offset(
         rng.nextDouble() * size.width,
@@ -121,7 +120,10 @@ class _PaperGrainPainter extends CustomPainter {
   bool shouldRepaint(covariant _PaperGrainPainter oldDelegate) {
     return oldDelegate.seed != seed ||
         oldDelegate.intensity != intensity ||
-        oldDelegate.dark != dark;
+        oldDelegate.dark != dark ||
+        oldDelegate.palette.paper != palette.paper ||
+        oldDelegate.palette.ink != palette.ink ||
+        oldDelegate.palette.fringe != palette.fringe;
   }
 }
 
@@ -193,7 +195,7 @@ class TornEdgeClipper extends CustomClipper<Path> {
 /// from beneath, and a short shadow falling down and right.
 class TornPaper extends StatelessWidget {
   final Widget child;
-  final Color color;
+  final Color? color;
   final bool tornTop;
   final bool tornBottom;
   final int seed;
@@ -205,7 +207,7 @@ class TornPaper extends StatelessWidget {
   const TornPaper({
     super.key,
     required this.child,
-    this.color = AppColors.paper,
+    this.color,
     this.tornTop = false,
     this.tornBottom = false,
     this.seed = 3,
@@ -217,6 +219,8 @@ class TornPaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
+    final sheetColor = color ?? palette.paper;
     final clipper = TornEdgeClipper(
       top: tornTop,
       bottom: tornBottom,
@@ -238,7 +242,7 @@ class TornPaper extends StatelessWidget {
                 offset: const Offset(0, 5),
                 child: ClipPath(
                   clipper: clipper,
-                  child: ColoredBox(color: AppColors.ink.withAlpha(26)),
+                  child: ColoredBox(color: palette.ink.withAlpha(26)),
                 ),
               ),
             ),
@@ -247,14 +251,14 @@ class TornPaper extends StatelessWidget {
               offset: Offset(0, tornTop && !tornBottom ? -2.5 : 2.5),
               child: ClipPath(
                 clipper: clipper,
-                child: const ColoredBox(color: AppColors.fringe),
+                child: ColoredBox(color: palette.fringe),
               ),
             ),
           ),
           ClipPath(
             clipper: clipper,
             child: PaperSurface(
-              color: color,
+              color: sheetColor,
               grain: grain,
               seed: seed + 19,
               child: child,
@@ -271,24 +275,20 @@ class TornPaper extends StatelessWidget {
 class TapeStrip extends StatelessWidget {
   final double width;
   final double angle;
-  final Color color;
+  final Color? color;
 
-  const TapeStrip({
-    super.key,
-    this.width = 46,
-    this.angle = -0.04,
-    this.color = AppColors.sand,
-  });
+  const TapeStrip({super.key, this.width = 46, this.angle = -0.04, this.color});
 
   @override
   Widget build(BuildContext context) {
+    final tapeColor = color ?? context.hum.sand;
     return Transform.rotate(
       angle: angle,
       child: Container(
         width: width,
         height: 11,
         decoration: BoxDecoration(
-          color: color.withAlpha(205),
+          color: tapeColor.withAlpha(205),
           borderRadius: BorderRadius.circular(1.5),
         ),
       ),
@@ -348,7 +348,7 @@ class _HumPressableState extends State<HumPressable> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: widget.borderRadius,
-                  border: Border.all(color: AppColors.focus, width: 2.5),
+                  border: Border.all(color: context.hum.focus, width: 2.5),
                 ),
               ),
             ),
@@ -373,8 +373,9 @@ class _HumPressableState extends State<HumPressable> {
       label: widget.semanticLabel,
       child: FocusableActionDetector(
         enabled: _enabled,
-        mouseCursor:
-            _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        mouseCursor: _enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
         onShowFocusHighlight: (value) {
           if (_focused != value) setState(() => _focused = value);
         },
@@ -453,12 +454,13 @@ class HumPressButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final primary = kind == HumButtonKind.primary;
-    final fg = foreground ?? AppColors.ink;
+    final fg = foreground ?? palette.ink;
     final button = HumPressable(
       onTap: onPressed,
-      fill: fill ?? (primary ? AppColors.pear : AppColors.card),
-      edgeColor: edgeColor ?? (primary ? AppColors.pearDeep : AppColors.edge),
+      fill: fill ?? (primary ? palette.pear : palette.card),
+      edgeColor: edgeColor ?? (primary ? palette.pearDeep : palette.edge),
       borderRadius: const BorderRadius.all(Radius.circular(16)),
       edgeHeight: 5,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -525,10 +527,11 @@ class HumPressIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final button = HumPressable(
       onTap: onTap,
-      fill: fill ?? AppColors.card,
-      edgeColor: edgeColor ?? AppColors.edge,
+      fill: fill ?? palette.card,
+      edgeColor: edgeColor ?? palette.edge,
       borderRadius: BorderRadius.circular(size),
       edgeHeight: 3,
       padding: EdgeInsets.zero,
@@ -536,11 +539,7 @@ class HumPressIcon extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: Icon(
-          icon,
-          size: iconSize,
-          color: foreground ?? AppColors.ink,
-        ),
+        child: Icon(icon, size: iconSize, color: foreground ?? palette.ink),
       ),
     );
     if (tooltip == null) return button;
@@ -568,11 +567,12 @@ class HumSelectPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? AppColors.paper : AppColors.ink;
+    final palette = context.hum;
+    final fg = selected ? palette.paper : palette.ink;
     return HumPressable(
       onTap: onTap,
-      fill: selected ? AppColors.ink : AppColors.card,
-      edgeColor: selected ? AppColors.ink2 : AppColors.edge,
+      fill: selected ? palette.ink : palette.card,
+      edgeColor: selected ? palette.ink2 : palette.edge,
       borderRadius: const BorderRadius.all(Radius.circular(999)),
       edgeHeight: 3,
       grain: selected ? 0.4 : 0.5,

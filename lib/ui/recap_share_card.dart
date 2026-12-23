@@ -67,8 +67,9 @@ class RecapShareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return TornPaper(
-      color: AppColors.card,
+      color: palette.card,
       tornBottom: true,
       amplitude: 6,
       tooth: 14,
@@ -131,7 +132,7 @@ class RecapShareCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             PaperSurface(
-              color: AppColors.pear,
+              color: palette.pear,
               borderRadius: BorderRadius.circular(16),
               grain: 0.8,
               seed: seed + 3,
@@ -145,7 +146,7 @@ class RecapShareCard extends StatelessWidget {
                       Text(
                         spentLabel,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ink2,
+                          color: palette.ink2,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -159,7 +160,7 @@ class RecapShareCard extends StatelessWidget {
                             fontSize: 28,
                             fontWeight: FontWeight.w600,
                             letterSpacing: -0.6,
-                            color: AppColors.ink,
+                            color: palette.ink,
                           ),
                         ),
                       ),
@@ -178,7 +179,7 @@ class RecapShareCard extends StatelessWidget {
                       child: _ShareFigure(
                         label: incomeLabel!,
                         value: formatRupiah(income!),
-                        valueColor: AppColors.mintDeep,
+                        valueColor: palette.mintDeep,
                       ),
                     ),
                   if (income != null && net != null) const SizedBox(width: 10),
@@ -188,8 +189,8 @@ class RecapShareCard extends StatelessWidget {
                         label: netLabel!,
                         value: '${net! > 0 ? '+' : ''}${formatRupiah(net!)}',
                         valueColor: net! < 0
-                            ? AppColors.danger
-                            : (net! > 0 ? AppColors.mintDeep : AppColors.ink),
+                            ? palette.danger
+                            : (net! > 0 ? palette.mintDeep : palette.ink),
                       ),
                     ),
                 ],
@@ -219,7 +220,7 @@ class RecapShareCard extends StatelessWidget {
                               Text(
                                 rows[i].detail!,
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.ink2,
+                                  color: palette.ink2,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -237,7 +238,7 @@ class RecapShareCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: rows[i].valueColor ?? AppColors.ink,
+                            color: rows[i].valueColor ?? palette.ink,
                           ),
                         ),
                       ),
@@ -249,18 +250,18 @@ class RecapShareCard extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                const TapeStrip(width: 38, angle: -0.05, color: AppColors.sand),
+                TapeStrip(width: 38, angle: -0.05, color: palette.sand),
                 const Spacer(),
-                BrandMark(size: 20),
+                const BrandMark(size: 20),
                 const SizedBox(width: 6),
                 Text(
                   brandLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Chillax',
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                     height: 1.15,
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                   ),
                 ),
               ],
@@ -286,8 +287,9 @@ class _ShareFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return PaperSurface(
-      color: AppColors.paper2,
+      color: palette.paper2,
       borderRadius: BorderRadius.circular(14),
       grain: 0.6,
       seed: 31,

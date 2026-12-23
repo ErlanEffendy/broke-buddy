@@ -69,10 +69,11 @@ class TemplatePickerRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = context.hum;
     final tS = context.tS;
     final templates =
         ref.watch(entryTemplatesProvider).valueOrNull ??
-            const <EntryTemplate>[];
+        const <EntryTemplate>[];
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     if (templates.isEmpty) return const SizedBox.shrink();
@@ -89,10 +90,9 @@ class TemplatePickerRow extends ConsumerWidget {
         children: [
           Text(
             tS.templates,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  color: AppColors.ink2,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontSize: 14, color: palette.ink2),
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
@@ -157,7 +157,7 @@ class _TemplateChipsRowState extends ConsumerState<TemplateChipsRow> {
                   ? null
                   : SnackBarAction(
                       label: context.tS.undo,
-                      textColor: AppColors.pear,
+                      textColor: context.hum.pear,
                       onPressed: () {
                         unawaited(_undo(ledger, entryId));
                       },
@@ -187,7 +187,7 @@ class _TemplateChipsRowState extends ConsumerState<TemplateChipsRow> {
   Widget build(BuildContext context) {
     final templates =
         ref.watch(entryTemplatesProvider).valueOrNull ??
-            const <EntryTemplate>[];
+        const <EntryTemplate>[];
     final groups =
         ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final activeIds = {
@@ -243,11 +243,12 @@ class _TemplateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final content = HumPressable(
       key: buttonKey,
       onTap: disabled || busy ? null : onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(999),
       edgeHeight: 2.5,
       grain: 0.5,
@@ -257,39 +258,38 @@ class _TemplateChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (busy) ...[
-            const SizedBox(
+            SizedBox(
               width: 12,
               height: 12,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.ink,
+                color: palette.ink,
               ),
             ),
             const SizedBox(width: 6),
           ] else if (template.pinnedAt != null) ...[
-            const Icon(Icons.push_pin_rounded,
-                size: 12, color: AppColors.ink2),
+            Icon(Icons.push_pin_rounded, size: 12, color: palette.ink2),
             const SizedBox(width: 4),
           ],
           Text(
             template.label,
             maxLines: 1,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+              color: palette.ink,
             ),
           ),
           const SizedBox(width: 6),
           Text(
             formatRupiahCompact(template.amount),
             maxLines: 1,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.muted,
+              color: palette.muted,
             ),
           ),
         ],
@@ -311,11 +311,12 @@ class _ManageTemplateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final tS = context.tS;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.paper2,
-      edgeColor: AppColors.edge,
+      fill: palette.paper2,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(999),
       edgeHeight: 2.5,
       grain: 0.4,
@@ -324,15 +325,15 @@ class _ManageTemplateChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.tune_rounded, size: 14, color: AppColors.ink2),
+          Icon(Icons.tune_rounded, size: 14, color: palette.ink2),
           const SizedBox(width: 5),
           Text(
             tS.manage,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink2,
+              color: palette.ink2,
             ),
           ),
         ],
@@ -361,15 +362,15 @@ class _TemplateManagerSheetState extends ConsumerState<_TemplateManagerSheet> {
   String? _error;
 
   TemplateService _service() => TemplateService(
-        ref.read(databaseProvider),
-        ref.read(ledgerServiceProvider),
-      );
+    ref.read(databaseProvider),
+    ref.read(ledgerServiceProvider),
+  );
 
   String _messageFor(LedgerException error) => context.tS.templateErrorMessage(
-        error.code,
-        error.detail,
-        context.s.ledgerError(error.code, error.detail),
-      );
+    error.code,
+    error.detail,
+    context.s.ledgerError(error.code, error.detail),
+  );
 
   Future<void> _togglePin(EntryTemplate template) async {
     if (_busy) return;
@@ -441,6 +442,7 @@ class _TemplateManagerSheetState extends ConsumerState<_TemplateManagerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final tS = context.tS;
     final templates =
         (ref.watch(entryTemplatesProvider).valueOrNull ??
@@ -474,7 +476,7 @@ class _TemplateManagerSheetState extends ConsumerState<_TemplateManagerSheet> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.paper2,
+                        color: palette.paper2,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -548,6 +550,7 @@ class _TemplateManagerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final s = context.s;
     final tS = context.tS;
     final theme = Theme.of(context);
@@ -560,9 +563,9 @@ class _TemplateManagerRow extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: palette.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.rule),
+        border: Border.all(color: palette.rule),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,11 +594,11 @@ class _TemplateManagerRow extends StatelessWidget {
                         Pill(
                           label: _templateTypeLabel(context, template),
                           foreground: isExpense
-                              ? AppColors.ink2
-                              : AppColors.mintDeep,
+                              ? palette.ink2
+                              : palette.mintDeep,
                           background: isExpense
-                              ? AppColors.paper2
-                              : AppColors.mintSoft,
+                              ? palette.paper2
+                              : palette.mintSoft,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 3,
@@ -606,20 +609,20 @@ class _TemplateManagerRow extends StatelessWidget {
                               ? Text(
                                   tS.groupUnavailable,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppColors.danger,
+                                    color: palette.danger,
                                   ),
                                 )
                               : Text(
                                   group!.name,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppColors.ink2,
+                                    color: palette.ink2,
                                   ),
                                 ),
                         if (groupArchived)
                           Pill(
                             label: s.groupArchived,
-                            foreground: AppColors.danger,
-                            background: AppColors.dangerSoft,
+                            foreground: palette.danger,
+                            background: palette.dangerSoft,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 7,
                               vertical: 3,
@@ -628,7 +631,7 @@ class _TemplateManagerRow extends StatelessWidget {
                         Text(
                           formatRupiahCompact(template.amount),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.ink2,
+                            color: palette.ink2,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -651,23 +654,20 @@ class _TemplateManagerRow extends StatelessWidget {
                 child: HumPressable(
                   key: Key('template_pin_${template.id}'),
                   onTap: busy ? null : onTogglePin,
-                  fill: pinned ? AppColors.pear : AppColors.paper2,
-                  edgeColor: pinned ? AppColors.pearDeep : AppColors.edge,
+                  fill: pinned ? palette.pear : palette.paper2,
+                  edgeColor: pinned ? palette.pearDeep : palette.edge,
                   borderRadius: BorderRadius.circular(999),
                   edgeHeight: 2,
                   grain: pinned ? 0.8 : 0.4,
                   padding: EdgeInsets.zero,
-                  semanticLabel:
-                      pinned ? tS.unpinTooltip : tS.pinTooltip,
+                  semanticLabel: pinned ? tS.unpinTooltip : tS.pinTooltip,
                   child: SizedBox(
                     width: 34,
                     height: 34,
                     child: Icon(
-                      pinned
-                          ? Icons.push_pin_rounded
-                          : Icons.push_pin_outlined,
+                      pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                       size: 17,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                 ),
@@ -683,7 +683,7 @@ class _TemplateManagerRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.blue,
+                  foregroundColor: palette.blue,
                 ),
                 onPressed: busy ? null : onEdit,
                 icon: const Icon(Icons.edit_outlined, size: 16),
@@ -695,7 +695,7 @@ class _TemplateManagerRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.danger,
+                  foregroundColor: palette.danger,
                 ),
                 onPressed: busy ? null : onDelete,
                 icon: const Icon(Icons.delete_outline_rounded, size: 16),
@@ -717,22 +717,23 @@ class _TemplateLeadingMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     if (isIncome) {
       return Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: AppColors.mintSoft,
+          color: palette.mintSoft,
           borderRadius: BorderRadius.circular(10),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: AppColors.edge,
-              offset: Offset(0, 2),
+              color: palette.edge,
+              offset: const Offset(0, 2),
               blurRadius: 0,
             ),
           ],
         ),
-        child: const Center(
+        child: Center(
           child: Text(
             '+',
             style: TextStyle(
@@ -740,7 +741,7 @@ class _TemplateLeadingMark extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontSize: 22,
               height: 1.0,
-              color: AppColors.mintDeep,
+              color: palette.mintDeep,
             ),
           ),
         ),
@@ -762,25 +763,25 @@ class _ErrorBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final theme = Theme.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: palette.dangerSoft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.error_outline_rounded,
-              size: 17, color: AppColors.danger),
+          Icon(Icons.error_outline_rounded, size: 17, color: palette.danger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.danger,
+                color: palette.danger,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -892,11 +893,13 @@ class _TemplateEditorSheetState extends ConsumerState<_TemplateEditorSheet> {
     final tS = context.tS;
     final label = _labelController.text.trim();
     if (label.isEmpty) {
-      setState(() => _error = tS.templateErrorMessage(
-            'templateLabelRequired',
-            null,
-            s.ledgerError('templateLabelRequired', null),
-          ));
+      setState(
+        () => _error = tS.templateErrorMessage(
+          'templateLabelRequired',
+          null,
+          s.ledgerError('templateLabelRequired', null),
+        ),
+      );
       return;
     }
     final trimmedAmount = _amountController.text.trim();
@@ -970,6 +973,7 @@ class _TemplateEditorSheetState extends ConsumerState<_TemplateEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final s = context.s;
     final tS = context.tS;
     final theme = Theme.of(context);
@@ -1069,7 +1073,7 @@ class _TemplateEditorSheetState extends ConsumerState<_TemplateEditorSheet> {
                       Text(
                         tS.groupArchivedHint,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.danger,
+                          color: palette.danger,
                         ),
                       ),
                     ],
@@ -1096,9 +1100,9 @@ class _TemplateEditorSheetState extends ConsumerState<_TemplateEditorSheet> {
                     onTap: _busy
                         ? null
                         : () => setState(() {
-                              _pinned = !_pinned;
-                              _error = null;
-                            }),
+                            _pinned = !_pinned;
+                            _error = null;
+                          }),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
@@ -1130,12 +1134,12 @@ class _EditorLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontSize: 14,
-            color: AppColors.ink2,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: palette.ink2),
     );
   }
 }
@@ -1157,6 +1161,7 @@ class _ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1175,10 +1180,10 @@ class _ToggleRow extends StatelessWidget {
                       : Icons.check_box_outline_blank_rounded,
                   size: 22,
                   color: onTap == null
-                      ? AppColors.muted
+                      ? palette.muted
                       : value
-                          ? AppColors.ink
-                          : AppColors.ink2,
+                      ? palette.ink
+                      : palette.ink2,
                 ),
                 const SizedBox(width: 9),
                 Expanded(
@@ -1186,7 +1191,7 @@ class _ToggleRow extends StatelessWidget {
                     label,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontSize: 14,
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                     ),
                   ),
                 ),
@@ -1219,12 +1224,13 @@ class _GroupPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final selected = selectedGroup;
     return HumPressable(
       key: pickerKey,
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: 0.5,
@@ -1240,7 +1246,7 @@ class _GroupPicker extends StatelessWidget {
             ),
             const SizedBox(width: 10),
           ] else ...[
-            const Icon(Icons.folder_outlined, size: 19, color: AppColors.muted),
+            Icon(Icons.folder_outlined, size: 19, color: palette.muted),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -1249,16 +1255,14 @@ class _GroupPicker extends StatelessWidget {
               style: TextStyle(
                 fontFamily: 'Chillax',
                 fontSize: 15,
-                fontWeight: selected == null ? FontWeight.w500 : FontWeight.w600,
-                color: selected == null ? AppColors.muted : AppColors.ink,
+                fontWeight: selected == null
+                    ? FontWeight.w500
+                    : FontWeight.w600,
+                color: selected == null ? palette.muted : palette.ink,
               ),
             ),
           ),
-          const Icon(
-            Icons.expand_more_rounded,
-            color: AppColors.muted,
-            size: 20,
-          ),
+          Icon(Icons.expand_more_rounded, color: palette.muted, size: 20),
         ],
       ),
     );

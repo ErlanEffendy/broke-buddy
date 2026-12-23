@@ -234,7 +234,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               content: Text(s.entryDeleted),
               action: SnackBarAction(
                 label: g.undoAction,
-                textColor: AppColors.pear,
+                textColor: context.hum.pear,
                 onPressed: () async {
                   try {
                     await service.restoreLedgerEntry(entry.id);
@@ -267,6 +267,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final groupsAsync = ref.watch(groupsProvider);
     final periodsAsync = ref.watch(periodsProvider);
     final entriesAsync = ref.watch(ledgerEntriesProvider);
@@ -469,21 +470,21 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   width: 44,
                   height: 44,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.card,
+                  decoration: BoxDecoration(
+                    color: palette.card,
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.edge,
-                        offset: Offset(0, 3),
+                        color: palette.edge,
+                        offset: const Offset(0, 3),
                         blurRadius: 0,
                       ),
                     ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.more_horiz_rounded,
                     size: 22,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ),
               ),
@@ -497,10 +498,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   AppCard(
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.date_range_outlined,
-                          color: AppColors.muted,
-                        ),
+                        Icon(Icons.date_range_outlined, color: palette.muted),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -674,6 +672,7 @@ class _PeriodSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final g = context.gS;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final active = keyInRange(todayKey, period.startDate, period.endDate);
@@ -690,26 +689,26 @@ class _PeriodSummaryCard extends StatelessWidget {
         ? s.groupUpcoming
         : s.groupCompleted;
     final statusFg = active
-        ? AppColors.paper
+        ? palette.paper
         : upcoming
-        ? AppColors.blue
-        : AppColors.muted;
+        ? palette.blue
+        : palette.muted;
     final statusBg = active
-        ? AppColors.ink
+        ? palette.ink
         : upcoming
-        ? AppColors.sugar
-        : AppColors.paper2;
+        ? palette.sugar
+        : palette.paper2;
 
     String? perDay;
     if (active && budgeted && spent < budget && daysLeft > 0) {
       perDay = s.groupPerDay(formatRupiah((budget - spent) ~/ daysLeft));
     }
 
-    final linkColor = active ? AppColors.ink : AppColors.blue;
+    final linkColor = active ? palette.ink : palette.blue;
     final overBudget = budgeted && spent > budget;
     final remainingColor = active
-        ? (overBudget ? AppColors.danger : AppColors.ink)
-        : budgetStatusColor(ratio);
+        ? (overBudget ? palette.danger : palette.ink)
+        : budgetStatusColor(ratio, palette);
 
     Widget linkButton(String label, VoidCallback onTap, {Key? key}) {
       return TextButton(
@@ -746,7 +745,7 @@ class _PeriodSummaryCard extends StatelessWidget {
       amplitude: 6,
       tooth: 14,
       seed: 31 + (period.id.hashCode % 97),
-      color: active ? AppColors.pear : AppColors.card,
+      color: active ? palette.pear : palette.card,
       shadow: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
@@ -765,8 +764,8 @@ class _PeriodSummaryCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Pill(
                     label: s.periodTransitionLabel,
-                    foreground: AppColors.ink2,
-                    background: active ? AppColors.card : AppColors.sugar,
+                    foreground: palette.ink2,
+                    background: active ? palette.card : palette.sugar,
                   ),
                 ],
                 const SizedBox(width: 8),
@@ -782,7 +781,7 @@ class _PeriodSummaryCard extends StatelessWidget {
               s.groupSpentLabel,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink2,
+                color: palette.ink2,
               ),
             ),
             const SizedBox(height: 2),
@@ -804,8 +803,8 @@ class _PeriodSummaryCard extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Pill(
                       label: perDay,
-                      background: AppColors.card,
-                      foreground: AppColors.ink2,
+                      background: palette.card,
+                      foreground: palette.ink2,
                     ),
                   ),
               ],
@@ -815,10 +814,10 @@ class _PeriodSummaryCard extends StatelessWidget {
               BudgetBar(
                 ratio: ratio,
                 height: 10,
-                color: active ? AppColors.ink : null,
+                color: active ? palette.ink : null,
                 trackColor: active
-                    ? AppColors.card.withAlpha(170)
-                    : AppColors.paper3,
+                    ? palette.card.withAlpha(170)
+                    : palette.paper3,
               ),
               const SizedBox(height: 8),
               Row(
@@ -830,7 +829,7 @@ class _PeriodSummaryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
+                        color: palette.ink,
                       ),
                     ),
                   ),
@@ -875,8 +874,8 @@ class _PeriodSummaryCard extends StatelessWidget {
                 children: [
                   Pill(
                     label: s.groupNoBudget,
-                    foreground: AppColors.ink2,
-                    background: active ? AppColors.card : AppColors.paper2,
+                    foreground: palette.ink2,
+                    background: active ? palette.card : palette.paper2,
                   ),
                   const Spacer(),
                   if (!archived || onShowRecap != null)
@@ -916,6 +915,7 @@ class _ForecastCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.gS;
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final overBy = forecast.projectedRemaining < 0
@@ -927,16 +927,16 @@ class _ForecastCard extends StatelessWidget {
     final Color statusBg;
     if (forecast.overspentNow) {
       statusLabel = g.forecastStatusOverNow;
-      statusFg = AppColors.danger;
-      statusBg = AppColors.dangerSoft;
+      statusFg = palette.danger;
+      statusBg = palette.dangerSoft;
     } else if (forecast.onTrack) {
       statusLabel = g.forecastStatusOnTrack;
-      statusFg = AppColors.mintDeep;
-      statusBg = AppColors.mintSoft;
+      statusFg = palette.mintDeep;
+      statusBg = palette.mintSoft;
     } else {
       statusLabel = g.forecastStatusTight;
-      statusFg = AppColors.amberInk;
-      statusBg = AppColors.sandSoft;
+      statusFg = palette.amberInk;
+      statusBg = palette.sandSoft;
     }
 
     return AppCard(
@@ -951,13 +951,13 @@ class _ForecastCard extends StatelessWidget {
                 height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.sugar,
+                  color: palette.sugar,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.insights_rounded,
                   size: 18,
-                  color: AppColors.ink,
+                  color: palette.ink,
                 ),
               ),
               const SizedBox(width: 10),
@@ -976,7 +976,7 @@ class _ForecastCard extends StatelessWidget {
           if (forecast.spent == 0)
             Text(
               g.forecastNoSpend,
-              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.ink2),
+              style: theme.textTheme.bodySmall?.copyWith(color: palette.ink2),
             )
           else ...[
             Text(
@@ -988,7 +988,7 @@ class _ForecastCard extends StatelessWidget {
               Text(
                 g.forecastOverBy(formatRupiah(overBy)),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.amberInk,
+                  color: palette.amberInk,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -998,7 +998,7 @@ class _ForecastCard extends StatelessWidget {
               Text(
                 g.forecastRunsOut(formatDate(forecast.runsOutOn!, locale)),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.amberInk,
+                  color: palette.amberInk,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1015,7 +1015,7 @@ class _ForecastCard extends StatelessWidget {
                   Text(
                     g.safeOverspent,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.amberInk,
+                      color: palette.amberInk,
                       fontWeight: FontWeight.w600,
                     ),
                   )
@@ -1023,7 +1023,7 @@ class _ForecastCard extends StatelessWidget {
                   Text(
                     g.safePerDay(formatRupiah(safe!.dailyAmount)),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.mintDeep,
+                      color: palette.mintDeep,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1062,6 +1062,7 @@ class _EntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final g = context.gS;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final date = parseDateKey(entry.occurredOn);
     final note = entry.note.trim();
@@ -1078,7 +1079,7 @@ class _EntryRow extends StatelessWidget {
               height: 44,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppColors.paper2,
+                color: palette.paper2,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
@@ -1086,21 +1087,21 @@ class _EntryRow extends StatelessWidget {
                 children: [
                   Text(
                     '${date.day}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Chillax',
                       fontWeight: FontWeight.w600,
                       fontSize: 16,
                       height: 1.05,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                   Text(
                     DateFormat.MMM(locale).format(date),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Chillax',
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.muted,
+                      color: palette.muted,
                     ),
                   ),
                 ],
@@ -1130,8 +1131,8 @@ class _EntryRow extends StatelessWidget {
                       if (entry.source == 'chat')
                         Pill(
                           label: s.chatFromChatLabel,
-                          foreground: AppColors.muted,
-                          background: AppColors.paper2,
+                          foreground: palette.muted,
+                          background: palette.paper2,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 2,
@@ -1140,8 +1141,8 @@ class _EntryRow extends StatelessWidget {
                       if (entry.source == entrySourceWidget)
                         Pill(
                           label: s.entrySourceWidget,
-                          foreground: AppColors.blue,
-                          background: AppColors.sugar,
+                          foreground: palette.blue,
+                          background: palette.sugar,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 2,
@@ -1169,7 +1170,7 @@ class _EntryRow extends StatelessWidget {
                   '-${formatRupiah(entry.amount)}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ),
                 if (onRepeat != null) ...[
@@ -1178,7 +1179,7 @@ class _EntryRow extends StatelessWidget {
                     key: Key('entry_repeat_${entry.id}'),
                     onPressed: onRepeat,
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.blue,
+                      foregroundColor: palette.blue,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 3,

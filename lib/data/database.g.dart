@@ -3116,6 +3116,321 @@ class PeopleCompanion extends UpdateCompanion<Person> {
   }
 }
 
+class $PersonAliasesTable extends PersonAliases
+    with TableInfo<$PersonAliasesTable, PersonAlias> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PersonAliasesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personIdMeta = const VerificationMeta(
+    'personId',
+  );
+  @override
+  late final GeneratedColumn<String> personId = GeneratedColumn<String>(
+    'person_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _aliasMeta = const VerificationMeta('alias');
+  @override
+  late final GeneratedColumn<String> alias = GeneratedColumn<String>(
+    'alias',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, personId, alias, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'person_aliases';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PersonAlias> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('person_id')) {
+      context.handle(
+        _personIdMeta,
+        personId.isAcceptableOrUnknown(data['person_id']!, _personIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personIdMeta);
+    }
+    if (data.containsKey('alias')) {
+      context.handle(
+        _aliasMeta,
+        alias.isAcceptableOrUnknown(data['alias']!, _aliasMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_aliasMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {personId, alias},
+    {alias},
+  ];
+  @override
+  PersonAlias map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PersonAlias(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      personId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}person_id'],
+      )!,
+      alias: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}alias'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PersonAliasesTable createAlias(String alias) {
+    return $PersonAliasesTable(attachedDatabase, alias);
+  }
+}
+
+class PersonAlias extends DataClass implements Insertable<PersonAlias> {
+  final String id;
+  final String personId;
+
+  /// Normalized lowercase alias used by the chat parser.
+  final String alias;
+  final DateTime createdAt;
+  const PersonAlias({
+    required this.id,
+    required this.personId,
+    required this.alias,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['person_id'] = Variable<String>(personId);
+    map['alias'] = Variable<String>(alias);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PersonAliasesCompanion toCompanion(bool nullToAbsent) {
+    return PersonAliasesCompanion(
+      id: Value(id),
+      personId: Value(personId),
+      alias: Value(alias),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PersonAlias.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PersonAlias(
+      id: serializer.fromJson<String>(json['id']),
+      personId: serializer.fromJson<String>(json['personId']),
+      alias: serializer.fromJson<String>(json['alias']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'personId': serializer.toJson<String>(personId),
+      'alias': serializer.toJson<String>(alias),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PersonAlias copyWith({
+    String? id,
+    String? personId,
+    String? alias,
+    DateTime? createdAt,
+  }) => PersonAlias(
+    id: id ?? this.id,
+    personId: personId ?? this.personId,
+    alias: alias ?? this.alias,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PersonAlias copyWithCompanion(PersonAliasesCompanion data) {
+    return PersonAlias(
+      id: data.id.present ? data.id.value : this.id,
+      personId: data.personId.present ? data.personId.value : this.personId,
+      alias: data.alias.present ? data.alias.value : this.alias,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PersonAlias(')
+          ..write('id: $id, ')
+          ..write('personId: $personId, ')
+          ..write('alias: $alias, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, personId, alias, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PersonAlias &&
+          other.id == this.id &&
+          other.personId == this.personId &&
+          other.alias == this.alias &&
+          other.createdAt == this.createdAt);
+}
+
+class PersonAliasesCompanion extends UpdateCompanion<PersonAlias> {
+  final Value<String> id;
+  final Value<String> personId;
+  final Value<String> alias;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const PersonAliasesCompanion({
+    this.id = const Value.absent(),
+    this.personId = const Value.absent(),
+    this.alias = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PersonAliasesCompanion.insert({
+    required String id,
+    required String personId,
+    required String alias,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       personId = Value(personId),
+       alias = Value(alias),
+       createdAt = Value(createdAt);
+  static Insertable<PersonAlias> custom({
+    Expression<String>? id,
+    Expression<String>? personId,
+    Expression<String>? alias,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (personId != null) 'person_id': personId,
+      if (alias != null) 'alias': alias,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PersonAliasesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? personId,
+    Value<String>? alias,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PersonAliasesCompanion(
+      id: id ?? this.id,
+      personId: personId ?? this.personId,
+      alias: alias ?? this.alias,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (personId.present) {
+      map['person_id'] = Variable<String>(personId.value);
+    }
+    if (alias.present) {
+      map['alias'] = Variable<String>(alias.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PersonAliasesCompanion(')
+          ..write('id: $id, ')
+          ..write('personId: $personId, ')
+          ..write('alias: $alias, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -8400,6 +8715,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $PeopleTable people = $PeopleTable(this);
+  late final $PersonAliasesTable personAliases = $PersonAliasesTable(this);
   late final $DebtsTable debts = $DebtsTable(this);
   late final $DebtLedgerEntriesTable debtLedgerEntries =
       $DebtLedgerEntriesTable(this);
@@ -8424,6 +8740,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ledgerEntries,
     entryAttachments,
     people,
+    personAliases,
     debts,
     debtLedgerEntries,
     chatMessages,
@@ -9997,6 +10314,187 @@ typedef $$PeopleTableProcessedTableManager =
       $$PeopleTableUpdateCompanionBuilder,
       (Person, BaseReferences<_$AppDatabase, $PeopleTable, Person>),
       Person,
+      PrefetchHooks Function()
+    >;
+typedef $$PersonAliasesTableCreateCompanionBuilder =
+    PersonAliasesCompanion Function({
+      required String id,
+      required String personId,
+      required String alias,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$PersonAliasesTableUpdateCompanionBuilder =
+    PersonAliasesCompanion Function({
+      Value<String> id,
+      Value<String> personId,
+      Value<String> alias,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PersonAliasesTableFilterComposer
+    extends Composer<_$AppDatabase, $PersonAliasesTable> {
+  $$PersonAliasesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personId => $composableBuilder(
+    column: $table.personId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get alias => $composableBuilder(
+    column: $table.alias,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PersonAliasesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PersonAliasesTable> {
+  $$PersonAliasesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personId => $composableBuilder(
+    column: $table.personId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get alias => $composableBuilder(
+    column: $table.alias,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PersonAliasesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PersonAliasesTable> {
+  $$PersonAliasesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get personId =>
+      $composableBuilder(column: $table.personId, builder: (column) => column);
+
+  GeneratedColumn<String> get alias =>
+      $composableBuilder(column: $table.alias, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PersonAliasesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PersonAliasesTable,
+          PersonAlias,
+          $$PersonAliasesTableFilterComposer,
+          $$PersonAliasesTableOrderingComposer,
+          $$PersonAliasesTableAnnotationComposer,
+          $$PersonAliasesTableCreateCompanionBuilder,
+          $$PersonAliasesTableUpdateCompanionBuilder,
+          (
+            PersonAlias,
+            BaseReferences<_$AppDatabase, $PersonAliasesTable, PersonAlias>,
+          ),
+          PersonAlias,
+          PrefetchHooks Function()
+        > {
+  $$PersonAliasesTableTableManager(_$AppDatabase db, $PersonAliasesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PersonAliasesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PersonAliasesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PersonAliasesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> personId = const Value.absent(),
+                Value<String> alias = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PersonAliasesCompanion(
+                id: id,
+                personId: personId,
+                alias: alias,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String personId,
+                required String alias,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PersonAliasesCompanion.insert(
+                id: id,
+                personId: personId,
+                alias: alias,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PersonAliasesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PersonAliasesTable,
+      PersonAlias,
+      $$PersonAliasesTableFilterComposer,
+      $$PersonAliasesTableOrderingComposer,
+      $$PersonAliasesTableAnnotationComposer,
+      $$PersonAliasesTableCreateCompanionBuilder,
+      $$PersonAliasesTableUpdateCompanionBuilder,
+      (
+        PersonAlias,
+        BaseReferences<_$AppDatabase, $PersonAliasesTable, PersonAlias>,
+      ),
+      PersonAlias,
       PrefetchHooks Function()
     >;
 typedef $$DebtsTableCreateCompanionBuilder =
@@ -12702,6 +13200,8 @@ class $AppDatabaseManager {
       $$EntryAttachmentsTableTableManager(_db, _db.entryAttachments);
   $$PeopleTableTableManager get people =>
       $$PeopleTableTableManager(_db, _db.people);
+  $$PersonAliasesTableTableManager get personAliases =>
+      $$PersonAliasesTableTableManager(_db, _db.personAliases);
   $$DebtsTableTableManager get debts =>
       $$DebtsTableTableManager(_db, _db.debts);
   $$DebtLedgerEntriesTableTableManager get debtLedgerEntries =>

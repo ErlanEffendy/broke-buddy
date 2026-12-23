@@ -35,6 +35,7 @@ class _IssueBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -46,19 +47,22 @@ class _IssueBox extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 1.5),
-                    child: Icon(Icons.error_outline_rounded,
-                        size: 15, color: AppColors.danger),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1.5),
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      size: 15,
+                      color: palette.danger,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       message,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.danger,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: palette.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -88,6 +92,7 @@ class ParseErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,14 +100,17 @@ class ParseErrorView extends StatelessWidget {
         if (title != null) ...[
           Row(
             children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 17, color: AppColors.danger),
+              Icon(
+                Icons.error_outline_rounded,
+                size: 17,
+                color: palette.danger,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   title!,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppColors.danger,
+                    color: palette.danger,
                   ),
                 ),
               ),
@@ -117,16 +125,16 @@ class ParseErrorView extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: AppColors.paper2,
+                color: palette.paper2,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 errors[i].raw,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'monospace',
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
-                  color: AppColors.ink,
+                  color: palette.ink,
                 ),
               ),
             ),
@@ -134,7 +142,7 @@ class ParseErrorView extends StatelessWidget {
           Text(
             s.parseError(errors[i].code.name),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.ink2,
+              color: palette.ink2,
               height: 1.4,
             ),
           ),
@@ -160,16 +168,13 @@ class ParseErrorView extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.sandSoft,
+          color: palette.sandSoft,
           borderRadius: BorderRadius.circular(14),
         ),
         child: body,
       );
     }
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: body,
-    );
+    return AppCard(padding: const EdgeInsets.all(16), child: body);
   }
 }
 
@@ -278,9 +283,7 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
     );
     if (result?.draft == null) return;
     final edited = result!.draft!;
-    final updated = _drafts
-        .map((d) => d.id == draft.id ? edited : d)
-        .toList();
+    final updated = _drafts.map((d) => d.id == draft.id ? edited : d).toList();
     await _persist(updated);
     final keptIds = {for (final a in edited.attachments) a.id};
     final removedPaths = [
@@ -321,8 +324,10 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
     final s = context.s;
     final service = ref.read(ledgerServiceProvider);
     try {
-      final receipts =
-          await service.saveDrafts(_drafts, sourceChatId: widget.message.id);
+      final receipts = await service.saveDrafts(
+        _drafts,
+        sourceChatId: widget.message.id,
+      );
       await service.updateChatMessageKind(
         widget.message.id,
         chatKindReceipt,
@@ -347,9 +352,7 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
       for (final draft in _drafts)
         for (final attachment in draft.attachments) attachment.relativePath,
     ];
-    await ref
-        .read(ledgerServiceProvider)
-        .deleteChatMessage(widget.message.id);
+    await ref.read(ledgerServiceProvider).deleteChatMessage(widget.message.id);
     if (paths.isNotEmpty) {
       await ref.read(attachmentStoreProvider).deleteAll(paths);
     }
@@ -360,7 +363,9 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
-    final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final palette = context.hum;
+    final groups =
+        ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -370,7 +375,7 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
           Text(
             s.chatDraftIntro,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.muted,
+              color: palette.muted,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -410,20 +415,20 @@ class _DraftBatchCardState extends ConsumerState<DraftBatchCard> {
               const SizedBox(width: 8),
               TextButton(
                 onPressed: _saving ? null : _cancel,
-                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+                style: TextButton.styleFrom(foregroundColor: palette.muted),
                 child: Text(s.cancel),
               ),
             ],
           ),
           if (_validating)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: SizedBox(
                 height: 2,
                 child: LinearProgressIndicator(
                   minHeight: 2,
-                  color: AppColors.blue,
-                  backgroundColor: AppColors.paper3,
+                  color: palette.blue,
+                  backgroundColor: palette.paper3,
                 ),
               ),
             ),
@@ -454,6 +459,7 @@ class _DraftItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final issues = validation?.issues ?? const <DraftIssue>[];
     final isExpense = draft.type.isExpense;
@@ -475,24 +481,24 @@ class _DraftItem extends StatelessWidget {
                   children: [
                     Pill(
                       label: s.entryTypeLabel(draft.type.key),
-                      foreground: _typeColor(draft.type),
-                      background: _typeSoft(draft.type),
+                      foreground: _typeColor(palette, draft.type),
+                      background: _typeSoft(palette, draft.type),
                     ),
                     if (draft.hasDebtLink)
                       Pill(
                         label: (draft.personName ?? '').trim().isEmpty
                             ? s.typeDebt
                             : (draft.debtDirection == DebtKeys.iOwe
-                                ? s.debtLinkIOwe(draft.personName!.trim())
-                                : s.debtLinkOwedToMe(
-                                    draft.personName!.trim(),
-                                  )),
+                                  ? s.debtLinkIOwe(draft.personName!.trim())
+                                  : s.debtLinkOwedToMe(
+                                      draft.personName!.trim(),
+                                    )),
                         foreground: draft.debtDirection == DebtKeys.iOwe
-                            ? AppColors.amberInk
-                            : AppColors.mintDeep,
+                            ? palette.amberInk
+                            : palette.mintDeep,
                         background: draft.debtDirection == DebtKeys.iOwe
-                            ? AppColors.sandSoft
-                            : AppColors.mintSoft,
+                            ? palette.sandSoft
+                            : palette.mintSoft,
                       ),
                     Text(
                       formatDate(draft.occurredOn, locale),
@@ -507,7 +513,7 @@ class _DraftItem extends StatelessWidget {
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: _typeColor(draft.type),
+                  color: _typeColor(palette, draft.type),
                 ),
               ),
             ],
@@ -525,7 +531,8 @@ class _DraftItem extends StatelessWidget {
                   icon: draft.groupId == null
                       ? Icons.add_rounded
                       : Icons.folder_outlined,
-                  label: groupName ??
+                  label:
+                      groupName ??
                       (draft.groupId == null ? s.chatPickGroup : '…'),
                   onTap: saving ? null : onPickGroup,
                   highlighted: draft.groupId == null,
@@ -544,7 +551,7 @@ class _DraftItem extends StatelessWidget {
             Text(
               '"${draft.note.trim()}"',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.ink2,
+                color: palette.ink2,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -568,7 +575,7 @@ class _DraftItem extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.blue,
+                  foregroundColor: palette.blue,
                 ),
                 onPressed: saving ? null : onEdit,
                 icon: const Icon(Icons.edit_outlined, size: 16),
@@ -579,7 +586,7 @@ class _DraftItem extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.muted,
+                  foregroundColor: palette.muted,
                 ),
                 onPressed: saving ? null : onRemove,
                 icon: const Icon(Icons.close_rounded, size: 16),
@@ -592,16 +599,16 @@ class _DraftItem extends StatelessWidget {
     );
   }
 
-  Color _typeColor(EntryType type) {
-    if (type.isExpense) return AppColors.ink;
-    if (type.isIncome) return AppColors.mintDeep;
-    return AppColors.amberInk;
+  Color _typeColor(HumPalette palette, EntryType type) {
+    if (type.isExpense) return palette.ink;
+    if (type.isIncome) return palette.mintDeep;
+    return palette.amberInk;
   }
 
-  Color _typeSoft(EntryType type) {
-    if (type.isExpense) return AppColors.paper2;
-    if (type.isIncome) return AppColors.mintSoft;
-    return AppColors.sandSoft;
+  Color _typeSoft(HumPalette palette, EntryType type) {
+    if (type.isExpense) return palette.paper2;
+    if (type.isIncome) return palette.mintSoft;
+    return palette.sandSoft;
   }
 
   String _signedAmount(EntryType type, int amount) {
@@ -632,6 +639,7 @@ class _MetaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -644,28 +652,28 @@ class _MetaChip extends StatelessWidget {
           ),
           const SizedBox(width: 6),
         ] else if (icon != null) ...[
-          Icon(icon, size: 14, color: highlighted ? AppColors.ink : AppColors.muted),
+          Icon(
+            icon,
+            size: 14,
+            color: highlighted ? palette.ink : palette.muted,
+          ),
           const SizedBox(width: 5),
         ],
         Flexible(
           child: Text(
             label,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+              color: palette.ink,
             ),
           ),
         ),
         if (onTap != null) ...[
           const SizedBox(width: 3),
-          const Icon(
-            Icons.expand_more_rounded,
-            size: 15,
-            color: AppColors.ink2,
-          ),
+          Icon(Icons.expand_more_rounded, size: 15, color: palette.ink2),
         ],
       ],
     );
@@ -673,7 +681,7 @@ class _MetaChip extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: AppColors.paper2,
+          color: palette.paper2,
           borderRadius: BorderRadius.circular(9),
         ),
         child: content,
@@ -681,8 +689,8 @@ class _MetaChip extends StatelessWidget {
     }
     return HumPressable(
       onTap: onTap,
-      fill: highlighted ? AppColors.pear : AppColors.card,
-      edgeColor: highlighted ? AppColors.pearDeep : AppColors.edge,
+      fill: highlighted ? palette.pear : palette.card,
+      edgeColor: highlighted ? palette.pearDeep : palette.edge,
       borderRadius: BorderRadius.circular(10),
       edgeHeight: 2.5,
       grain: highlighted ? 1 : 0.5,
@@ -735,12 +743,13 @@ class ReceiptBatchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return TornPaper(
       tornBottom: true,
       amplitude: 5,
       tooth: 13,
       seed: 23,
-      color: AppColors.card,
+      color: palette.card,
       shadow: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -749,13 +758,16 @@ class ReceiptBatchCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.check_circle_rounded,
-                    size: 15, color: AppColors.mintDeep),
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 15,
+                  color: palette.mintDeep,
+                ),
                 const SizedBox(width: 5),
                 Text(
                   s.chatReceiptSaved,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.mintDeep,
+                    color: palette.mintDeep,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -763,21 +775,23 @@ class ReceiptBatchCard extends StatelessWidget {
             ),
             for (var i = 0; i < payload.items.length; i++) ...[
               if (i > 0) const Divider(height: 18),
-              Builder(builder: (_) {
-                final item = payload.items[i];
-                return _ReceiptRow(
-                  item: item,
-                  liveStatus: item.entryId == null
-                      ? null
-                      : debtStatuses[item.entryId!],
-                  deleted: _receiptItemDeleted(
+              Builder(
+                builder: (_) {
+                  final item = payload.items[i];
+                  return _ReceiptRow(
                     item: item,
-                    messageId: messageId,
-                    deletedEntryIds: deletedEntryIds,
-                    deletedEntries: deletedEntries,
-                  ),
-                );
-              }),
+                    liveStatus: item.entryId == null
+                        ? null
+                        : debtStatuses[item.entryId!],
+                    deleted: _receiptItemDeleted(
+                      item: item,
+                      messageId: messageId,
+                      deletedEntryIds: deletedEntryIds,
+                      deletedEntries: deletedEntries,
+                    ),
+                  );
+                },
+              ),
             ],
             if (payload.errors.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -808,6 +822,7 @@ class _ReceiptRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final isExpense = item.type.isExpense;
     final isIncome = item.type.isIncome;
@@ -826,7 +841,8 @@ class _ReceiptRow extends StatelessWidget {
       );
     }
     final status = liveStatus;
-    final settleStatus = !deleted &&
+    final settleStatus =
+        !deleted &&
             status != null &&
             status.debtId.isNotEmpty &&
             status.state != ExpenseDebtState.paid
@@ -834,17 +850,17 @@ class _ReceiptRow extends StatelessWidget {
         : null;
 
     final amountColor = deleted
-        ? AppColors.muted
+        ? palette.muted
         : isIncome
-            ? AppColors.mintDeep
-            : isExpense
-                ? AppColors.ink
-                : AppColors.amberInk;
+        ? palette.mintDeep
+        : isExpense
+        ? palette.ink
+        : palette.amberInk;
     final amountText = isExpense
         ? '-${formatRupiah(item.amount)}'
         : isIncome
-            ? '+${formatRupiah(item.amount)}'
-            : formatRupiah(item.amount);
+        ? '+${formatRupiah(item.amount)}'
+        : formatRupiah(item.amount);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -878,14 +894,14 @@ class _ReceiptRow extends StatelessWidget {
                         Text(
                           note,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.ink2,
+                            color: palette.ink2,
                           ),
                         ),
                       if (item.source == entrySourceWidget)
                         Pill(
                           label: s.entrySourceWidget,
-                          foreground: AppColors.blue,
-                          background: AppColors.sugar,
+                          foreground: palette.blue,
+                          background: palette.sugar,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 3,
@@ -894,8 +910,8 @@ class _ReceiptRow extends StatelessWidget {
                       if (item.source == entrySourceRecurring)
                         Pill(
                           label: context.tS.sourceRecurringLabel,
-                          foreground: AppColors.mintDeep,
-                          background: AppColors.mintSoft,
+                          foreground: palette.mintDeep,
+                          background: palette.mintSoft,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 3,
@@ -904,8 +920,8 @@ class _ReceiptRow extends StatelessWidget {
                       if (deleted)
                         Pill(
                           label: s.chatReceiptDeleted,
-                          foreground: AppColors.danger,
-                          background: AppColors.dangerSoft,
+                          foreground: palette.danger,
+                          background: palette.dangerSoft,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 3,
@@ -965,26 +981,30 @@ class _ReceiptRow extends StatelessWidget {
 
   Widget _balanceLine(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final balance = item.balanceAfter!;
     final label = s.debtRemainingLabel(formatRupiah(balance));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.sandSoft,
+        color: palette.sandSoft,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.account_balance_wallet_outlined,
-              size: 14, color: AppColors.amberInk),
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            size: 14,
+            color: palette.amberInk,
+          ),
           const SizedBox(width: 6),
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.amberInk,
-                  fontWeight: FontWeight.w600,
-                ),
+              color: palette.amberInk,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -999,6 +1019,7 @@ class _SettleRemainingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tS = context.tS;
+    final palette = context.hum;
     final label = status.direction == DebtKeys.iOwe
         ? tS.settleRemainingIOwe
         : tS.settleRemainingOwedToMe;
@@ -1006,8 +1027,8 @@ class _SettleRemainingButton extends StatelessWidget {
       onTap: () {
         unawaited(showQuickSettleSheet(context, debtId: status.debtId));
       },
-      fill: AppColors.pear,
-      edgeColor: AppColors.pearDeep,
+      fill: palette.pear,
+      edgeColor: palette.pearDeep,
       borderRadius: BorderRadius.circular(999),
       edgeHeight: 2.5,
       grain: 0.8,
@@ -1016,19 +1037,15 @@ class _SettleRemainingButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.payments_outlined,
-            size: 14,
-            color: AppColors.ink,
-          ),
+          Icon(Icons.payments_outlined, size: 14, color: palette.ink),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+              color: palette.ink,
             ),
           ),
         ],
@@ -1045,12 +1062,13 @@ class _ReceiptBudget extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final spent = item.periodSpent!;
     final budget = item.budgetAmount!;
     final ratio = spent / budget;
     final over = spent > budget;
-    final statusColor = budgetStatusColor(ratio);
+    final statusColor = budgetStatusColor(ratio, palette);
     final statusText = over
         ? s.groupOver(formatRupiah(spent - budget))
         : s.groupRemaining(formatRupiah(budget - spent));
@@ -1067,7 +1085,7 @@ class _ReceiptBudget extends StatelessWidget {
                 '${formatRupiahCompact(spent)} / ${formatRupiahCompact(budget)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontSize: 12,
-                  color: AppColors.ink2,
+                  color: palette.ink2,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1103,6 +1121,7 @@ class _ReceiptIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     if (item.type.isExpense) {
       return GroupMark(
         name: item.groupName ?? '?',
@@ -1111,17 +1130,17 @@ class _ReceiptIcon extends StatelessWidget {
       );
     }
     final income = item.type.isIncome;
-    final fill = income ? AppColors.mintSoft : AppColors.sandSoft;
-    final fg = income ? AppColors.mintDeep : AppColors.amberInk;
+    final fill = income ? palette.mintSoft : palette.sandSoft;
+    final fg = income ? palette.mintDeep : palette.amberInk;
     return Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(11),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: AppColors.edge,
-            offset: Offset(0, 2),
+            color: palette.edge,
+            offset: const Offset(0, 2),
             blurRadius: 0,
           ),
         ],

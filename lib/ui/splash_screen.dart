@@ -21,14 +21,15 @@ class _SplashGateState extends State<SplashGate>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 850),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted) {
-          setState(() => _showSplash = false);
-        }
-      });
+    _controller =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 850),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _showSplash = false);
+          }
+        });
     _controller.forward();
   }
 
@@ -46,10 +47,7 @@ class _SplashGateState extends State<SplashGate>
       switchOutCurve: Curves.easeIn,
       child: _showSplash
           ? _SplashView(key: const ValueKey('splash'), animation: _controller)
-          : KeyedSubtree(
-              key: const ValueKey('shell'),
-              child: widget.child,
-            ),
+          : KeyedSubtree(key: const ValueKey('shell'), child: widget.child),
     );
   }
 }
@@ -61,12 +59,13 @@ class _SplashView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final eased = CurvedAnimation(
       parent: animation,
       curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
     );
     return Scaffold(
-      backgroundColor: AppColors.transparent,
+      backgroundColor: palette.transparent,
       body: SafeArea(
         child: Center(
           child: FadeTransition(
@@ -84,10 +83,10 @@ class _SplashView extends StatelessWidget {
                   Text(
                     'Broke Buddy',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.5,
-                          color: AppColors.ink,
-                        ),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.5,
+                      color: palette.ink,
+                    ),
                   ),
                 ],
               ),

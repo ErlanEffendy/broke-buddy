@@ -5,74 +5,8 @@
 // floor: Flutter/Dart has no CSS render tier; Floor checked by inspection, flutter analyze and 390x844 widget tests.
 // to-verify: Chillax TTF bundled locally (Fontshare, free license); real phone capture still pending an Android device.
 
-import 'package:flutter/material.dart';
-
-/// Hum's tokens live here and nowhere else. Screens reference roles, never
-/// literal colours, so a palette change stays a one-file edit.
-class AppColors {
-  const AppColors._();
-
-  // Paper, cards and ink
-  static const Color paper = Color(0xFFF7F5EC);
-  static const Color paper2 = Color(0xFFF0EDE0);
-  static const Color paper3 = Color(0xFFE6E1D1);
-  static const Color card = Color(0xFFFCFBF6);
-  static const Color fringe = Color(0xFFFEFCF8);
-  static const Color edge = Color(0xFFD2C6AA);
-  static const Color rule = Color(0xFFD7D4C9);
-  static const Color ink = Color(0xFF12161C);
-  static const Color ink2 = Color(0xFF272C32);
-  static const Color muted = Color(0xFF565B63);
-  static const Color transparent = Color(0x00000000);
-
-  // Three accents with separate jobs, plus craft stock for paper labels
-  static const Color pear = Color(0xFFF7D21A);
-  static const Color pearDeep = Color(0xFFC9A000);
-  static const Color blue = Color(0xFF0064BE);
-  static const Color focus = Color(0xFF0064BE);
-  static const Color coral = Color(0xFFFF5E63);
-  static const Color mint = Color(0xFF70E093);
-  static const Color mintDeep = Color(0xFF00713E);
-  static const Color mintSoft = Color(0xFFD4F1D8);
-  static const Color sugar = Color(0xFFC6DFEF);
-  static const Color hill1 = Color(0xFFEBF0DA);
-  static const Color hill2 = Color(0xFFD6EACC);
-  static const Color leaf = Color(0xFF36A558);
-  static const Color kraft = Color(0xFFAE7D52);
-  static const Color sand = Color(0xFFD9AC69);
-  static const Color sandSoft = Color(0xFFF6E6CB);
-  static const Color sandLight = Color(0xFFEFD4A3);
-  static const Color amberInk = Color(0xFF6E461A);
-  static const Color danger = Color(0xFFAC1922);
-  static const Color dangerSoft = Color(0xFFFFDFDC);
-
-  // Role aliases used by the app's existing widgets: ink carries emphasis,
-  // mint carries growth, blue carries links and focus, coral stays one moment.
-  static const Color background = paper;
-  static const Color surface = card;
-  static const Color surfaceAlt = paper2;
-  static const Color border = rule;
-  static const Color borderStrong = edge;
-  static const Color primary = ink;
-  static const Color primaryDark = ink;
-  static const Color accent = pear;
-  static const Color accentDeep = pearDeep;
-  static const Color accentSoft = sandSoft;
-  static const Color accentBlue = blue;
-  static const Color blueSoft = sugar;
-  static const Color warning = amberInk;
-  static const Color warningSoft = sandSoft;
-  static const Color success = mintDeep;
-  static const Color successSoft = mintSoft;
-
-  // Legacy role names folded into Hum's palette for in-flight screens.
-  static const Color purple = kraft;
-  static const Color purpleSoft = sandSoft;
-
-  static const Color groupFallback = card;
-}
-
 /// Card-stock colours a group mark can wear; all keep ink contrast above 7:1.
+/// App chrome colours live in `HumPalette` (see `hum_palette.dart`).
 const List<int> groupColorChoices = [
   0xFFF7D21A, // pear
   0xFFC6DFEF, // sugar

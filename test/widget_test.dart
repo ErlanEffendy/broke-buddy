@@ -647,7 +647,8 @@ void main() {
     expect(find.text('Budi owes me'), findsOneWidget);
   });
 
-  appTest('debts page filters by direction and status', (tester, h) async {
+  appTest('debts page shows active only and history shows settled',
+      (tester, h) async {
     await h.service.saveDrafts([
       EntryDraft(
         id: 'budi-borrow',
@@ -687,28 +688,15 @@ void main() {
     expect(find.text('Cici'), findsOneWidget);
     expect(find.text('Dedi'), findsNothing);
 
+    // Main filter panel no longer has a status section.
     await tester.tap(find.byKey(const Key('debts_filter_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_paid')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_apply')));
-    await tester.pumpAndSettle();
-    expect(find.text('Dedi'), findsOneWidget);
-    expect(find.text('Budi'), findsNothing);
-    expect(find.text('Cici'), findsNothing);
-    expect(find.text('Paid'), findsWidgets);
+    expect(find.byKey(const Key('filter_debts_status_all')), findsNothing);
+    expect(find.byKey(const Key('filter_debts_status_active')), findsNothing);
+    expect(find.byKey(const Key('filter_debts_status_paid')), findsNothing);
+    expect(find.text('Status'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('debts_filter_button')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_debts_direction_owe')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_apply')));
-    await tester.pumpAndSettle();
-    expect(find.text('No debts match this filter.'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('debts_filter_button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_active')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
@@ -730,23 +718,78 @@ void main() {
 
     await tester.tap(find.byKey(const Key('debts_filter_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_all')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_apply')));
-    await tester.pumpAndSettle();
-    expect(find.text('Cici'), findsOneWidget);
-    expect(find.text('Dedi'), findsOneWidget);
-    expect(find.text('Budi'), findsNothing);
-
-    await tester.tap(find.byKey(const Key('debts_filter_button')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_debts_direction_all')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('Budi'), findsOneWidget);
     expect(find.text('Cici'), findsOneWidget);
-    expect(find.text('Dedi'), findsOneWidget);
+    expect(find.text('Dedi'), findsNothing);
+
+    // History shows every account, including settled Dedi.
+    await tester.tap(find.byKey(const Key('debts_history_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Debt history'), findsOneWidget);
+    expect(find.text('Budi'), findsWidgets);
+    expect(find.text('Cici'), findsWidgets);
+    expect(find.text('Dedi'), findsWidgets);
+    expect(find.text('Paid'), findsWidgets);
+
+    await tapVisible(
+      tester,
+      find.byKey(const Key('history_filter_status_paid')),
+    );
+    expect(find.text('Dedi'), findsWidgets);
+    expect(find.text('Budi'), findsNothing);
+    expect(find.text('Cici'), findsNothing);
+    expect(find.text('Paid'), findsWidgets);
+
+    // Paid + direction owe has no matching accounts or transactions.
+    await tapVisible(
+      tester,
+      find.byKey(const Key('history_filter_direction_owe')),
+    );
+    expect(find.text('Dedi'), findsNothing);
+    expect(find.text('No debts match this filter.'), findsOneWidget);
+    expect(find.text('No transactions for this filter.'), findsOneWidget);
+
+    await tapVisible(
+      tester,
+      find.byKey(const Key('history_filter_status_all')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const Key('history_filter_direction_all')),
+    );
+    expect(find.text('Dedi'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Cici'), findsOneWidget);
+    expect(find.text('Dedi'), findsNothing);
+
+    // Active debts exist but the direction filter excludes all of them.
+    await h.service.saveDrafts([
+      EntryDraft(
+        id: 'cici-collect',
+        type: EntryType.debtCollect,
+        amount: 30000,
+        occurredOn: '2026-12-21',
+        personName: 'Cici',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('debts_filter_button')));
+    await tapVisible(
+      tester,
+      find.byKey(const Key('filter_debts_direction_receivable')),
+    );
+    await tapVisible(tester, find.byKey(const Key('filter_apply')));
+    expect(find.text('No debts match this filter.'), findsOneWidget);
+    expect(find.text('Budi'), findsNothing);
+    expect(find.text('Cici'), findsNothing);
+    expect(find.text('Dedi'), findsNothing);
   });
 
   Future<void> insertChatMessage(
@@ -965,8 +1008,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_date_lastMonth')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_all')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_apply')));
     await tester.pumpAndSettle();
     expect(find.text('1–30 Nov 2026'), findsOneWidget);
@@ -979,25 +1020,11 @@ void main() {
       contains('lastMonth'),
     );
 
-    // This month + Paid: only Cici was settled inside December.
+    // This month + active receivables: settled Cici is absent on main,
+    // sorted largest then smallest.
     await tester.tap(find.byKey(const Key('debts_filter_button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_date_thisMonth')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_paid')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_apply')));
-    await tester.pumpAndSettle();
-    expect(find.text('Cici'), findsOneWidget);
-    expect(find.text('Paid'), findsWidgets);
-    expect(find.text('Budi'), findsNothing);
-    expect(find.text('Dedi'), findsNothing);
-    expect(find.text('Eka'), findsNothing);
-
-    // This month + active receivables, sorted largest then smallest.
-    await tester.tap(find.byKey(const Key('debts_filter_button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_debts_status_active')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('filter_debts_direction_receivable')),
@@ -1043,6 +1070,15 @@ void main() {
       await h.db.getSetting(LedgerService.debtsFilterKey),
       contains('allTime'),
     );
+
+    // History is all-time and still shows settled Cici.
+    await tester.tap(find.byKey(const Key('debts_history_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cici'), findsWidgets);
+    expect(find.text('Paid'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Cici'), findsNothing);
   });
 
   appTest('widget quick add shows Widget badges in chat and logs',

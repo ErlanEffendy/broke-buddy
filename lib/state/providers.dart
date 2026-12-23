@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/attachment_store.dart';
 import '../data/database.dart';
 import '../data/ledger_service.dart';
+import '../domain/appearance.dart';
 import '../data/notification_gateway.dart';
 import '../data/reminder_coordinator.dart';
 
@@ -105,6 +106,18 @@ final deletedLedgerEntriesProvider = StreamProvider<List<LedgerEntry>>((ref) {
   return ref.watch(databaseProvider).watchDeletedLedgerEntries();
 });
 
+/// First-frame appearance loaded before `runApp` (avoids a palette flash).
+final initialAppearanceProvider = Provider<AppearanceConfig>((ref) {
+  return AppearanceConfig.defaults;
+});
+
+/// Effective persisted appearance, updated live as settings change.
+final appearanceProvider = Provider<AppearanceConfig>((ref) {
+  final settings = ref.watch(settingsProvider).valueOrNull;
+  if (settings == null) return ref.watch(initialAppearanceProvider);
+  return AppearanceConfig.fromSettings(settings);
+});
+
 /// Null means "follow the device language". Values: `id` or `en`.
 final localeOverrideProvider = Provider<Locale?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
@@ -137,4 +150,8 @@ final reminderCoordinatorProvider = Provider<ReminderCoordinator>((ref) {
     ref.watch(notificationGatewayProvider),
     clock: () => ref.read(ledgerServiceProvider).now,
   );
+});
+
+final personAliasesProvider = StreamProvider<List<PersonAlias>>((ref) {
+  return ref.watch(databaseProvider).watchPersonAliases();
 });

@@ -58,12 +58,14 @@ class AmountExpressionField extends StatelessWidget {
   Widget build(BuildContext context) {
     final tS = context.tS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
         final trimmed = value.text.trim();
-        final evaluated =
-            trimmed.isEmpty ? null : evaluateAmountExpression(trimmed);
+        final evaluated = trimmed.isEmpty
+            ? null
+            : evaluateAmountExpression(trimmed);
         final hasOperator = amountExpressionHasOperator(trimmed);
         String? inlineError = errorText;
         if (inlineError == null && trimmed.isNotEmpty && evaluated == null) {
@@ -85,28 +87,28 @@ class AmountExpressionField extends StatelessWidget {
               textCapitalization: TextCapitalization.none,
               autocorrect: false,
               enableSuggestions: false,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Chillax',
                 fontSize: 26,
                 fontWeight: FontWeight.w600,
                 letterSpacing: -0.5,
-                color: AppColors.ink,
+                color: palette.ink,
               ),
               decoration: InputDecoration(
                 labelText: label,
                 prefixText: 'Rp ',
-                prefixStyle: const TextStyle(
+                prefixStyle: TextStyle(
                   fontFamily: 'Chillax',
                   fontSize: 21,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.muted,
+                  color: palette.muted,
                 ),
                 hintText: hint,
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontFamily: 'Chillax',
                   fontSize: 22,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.muted,
+                  color: palette.muted,
                 ),
                 errorText: inlineError,
                 errorMaxLines: 2,
@@ -119,7 +121,7 @@ class AmountExpressionField extends StatelessWidget {
                 child: Text(
                   '= ${formatRupiah(preview)}',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.mintDeep,
+                    color: palette.mintDeep,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

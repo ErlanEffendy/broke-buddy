@@ -134,6 +134,27 @@ class People extends Table {
       ];
 }
 
+/// User-editable chat aliases for people. Aliases are stored normalized and
+/// globally unique across people so chat input resolves to one person.
+@DataClassName('PersonAlias')
+class PersonAliases extends Table {
+  TextColumn get id => text()();
+  TextColumn get personId => text()();
+
+  /// Normalized lowercase alias used by the chat parser.
+  TextColumn get alias => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {personId, alias},
+        {alias},
+      ];
+}
+
 /// One debt ledger per person + direction. Balances are always derived from
 /// debt ledger entries, never stored as a mutable number.
 class Debts extends Table {
@@ -328,6 +349,7 @@ class TrashSnapshots extends Table {
     LedgerEntries,
     EntryAttachments,
     People,
+    PersonAliases,
     Debts,
     DebtLedgerEntries,
     ChatMessages,
@@ -344,7 +366,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -366,6 +388,7 @@ class AppDatabase extends _$AppDatabase {
               'chat_messages',
               'debt_ledger_entries',
               'debts',
+              'person_aliases',
               'people',
               'entry_attachments',
               'ledger_entries',
@@ -404,6 +427,9 @@ class AppDatabase extends _$AppDatabase {
               await m.createTable(savingsGoals);
               await m.createTable(savingsContributions);
               await m.createTable(trashSnapshots);
+            }
+            if (from < 6) {
+              await m.createTable(personAliases);
             }
           }
         },
@@ -460,6 +486,15 @@ class AppDatabase extends _$AppDatabase {
   Stream<List<Person>> watchPeople() {
     return (select(people)
           ..orderBy([(t) => OrderingTerm(expression: t.name)]))
+        .watch();
+  }
+
+  Stream<List<PersonAlias>> watchPersonAliases() {
+    return (select(personAliases)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt),
+            (t) => OrderingTerm(expression: t.alias),
+          ]))
         .watch();
   }
 
@@ -604,6 +639,7 @@ class AppDatabase extends _$AppDatabase {
       b.deleteAll(chatMessages);
       b.deleteAll(debtLedgerEntries);
       b.deleteAll(debts);
+      b.deleteAll(personAliases);
       b.deleteAll(people);
       b.deleteAll(entryAttachments);
       b.deleteAll(ledgerEntries);

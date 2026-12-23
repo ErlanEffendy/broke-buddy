@@ -18,13 +18,13 @@ Future<T?> showTopFilterPanel<T>({
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: AppColors.ink.withAlpha(90),
+    barrierColor: context.hum.ink.withAlpha(90),
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (dialogContext, _, _) {
       return Align(
         alignment: Alignment.topCenter,
         child: Material(
-          color: AppColors.transparent,
+          color: dialogContext.hum.transparent,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: 560,
@@ -69,11 +69,12 @@ class FilterPanelShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
       child: PaperSurface(
-        color: AppColors.paper,
+        color: palette.paper,
         grain: 1,
         seed: 12,
         child: Column(
@@ -90,7 +91,7 @@ class FilterPanelShell extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     tooltip: s.close,
                     icon: const Icon(Icons.close_rounded),
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ],
               ),
@@ -149,12 +150,13 @@ class FilterSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Text(
       text,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: AppColors.ink2,
-          ),
+        fontWeight: FontWeight.w600,
+        color: palette.ink2,
+      ),
     );
   }
 }
@@ -231,9 +233,7 @@ Future<(String, String)?> pickCustomDateRange(
       start: initialStart.isBefore(DateTime(2015))
           ? DateTime(2015)
           : initialStart,
-      end: initialEnd.isAfter(DateTime(2100))
-          ? DateTime(2100)
-          : initialEnd,
+      end: initialEnd.isAfter(DateTime(2100)) ? DateTime(2100) : initialEnd,
     ),
     saveText: context.s.filterApply,
   );
@@ -264,6 +264,7 @@ class DateRangePresetPills extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final locale = context.localeCode;
     final options = [
       DateRangePreset.today,
@@ -285,8 +286,8 @@ class DateRangePresetPills extends StatelessWidget {
     final rangeText = resolved == null
         ? s.filterAllTime
         : resolved.$1 == resolved.$2
-            ? formatDate(resolved.$1, locale)
-            : formatPeriodLabel(resolved.$1, resolved.$2, locale);
+        ? formatDate(resolved.$1, locale)
+        : formatPeriodLabel(resolved.$1, resolved.$2, locale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -312,8 +313,7 @@ class DateRangePresetPills extends StatelessWidget {
         const SizedBox(height: 10),
         Row(
           children: [
-            const Icon(Icons.date_range_rounded,
-                size: 17, color: AppColors.ink2),
+            Icon(Icons.date_range_rounded, size: 17, color: palette.ink2),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

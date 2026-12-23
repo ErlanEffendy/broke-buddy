@@ -40,10 +40,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _payloadSubscription = coordinator.payloads.listen(_handlePayload);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      ref
-          .read(ledgerServiceProvider)
-          .ensureMonthlyPeriods()
-          .catchError((_) {});
+      ref.read(ledgerServiceProvider).ensureMonthlyPeriods().catchError((_) {});
       try {
         final payload = await coordinator.takeLaunchPayload();
         if (payload != null && payload.isNotEmpty && mounted) {
@@ -97,6 +94,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     return Scaffold(
       body: IndexedStack(index: _index, children: _screens),
       bottomNavigationBar: TornPaper(
@@ -104,7 +102,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         amplitude: 4,
         tooth: 12,
         seed: 11,
-        color: AppColors.card,
+        color: palette.card,
         shadow: false,
         child: NavigationBar(
           selectedIndex: _index,

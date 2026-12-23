@@ -24,7 +24,7 @@ class BrandMark extends StatelessWidget {
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: AppColors.ink.withAlpha(28),
+              color: context.hum.ink.withAlpha(28),
               offset: const Offset(0, 2),
               blurRadius: 0,
             ),
@@ -69,10 +69,7 @@ class AppScreenHeader extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (leading != null) ...[
-              leading!,
-              const SizedBox(width: 12),
-            ],
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,10 +93,7 @@ class AppScreenHeader extends StatelessWidget {
                 ],
               ),
             ),
-            for (final action in actions) ...[
-              const SizedBox(width: 8),
-              action,
-            ],
+            for (final action in actions) ...[const SizedBox(width: 8), action],
           ],
         ),
       ),
@@ -129,15 +123,14 @@ class CircleIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final button = HumPressIcon(
       icon: icon,
       onTap: onTap,
       tooltip: tooltip,
-      fill: background ?? AppColors.card,
-      foreground: foreground ?? AppColors.ink,
-      edgeColor: background == null
-          ? AppColors.edge
-          : AppColors.ink.withAlpha(45),
+      fill: background ?? palette.card,
+      foreground: foreground ?? palette.ink,
+      edgeColor: background == null ? palette.edge : palette.ink.withAlpha(45),
       size: size,
       iconSize: size * 0.46,
     );
@@ -153,9 +146,9 @@ class CircleIconButton extends StatelessWidget {
             width: 13,
             height: 13,
             decoration: BoxDecoration(
-              color: AppColors.coral,
+              color: palette.coral,
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.paper, width: 2),
+              border: Border.all(color: palette.paper, width: 2),
             ),
           ),
         ),
@@ -183,14 +176,15 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final radius = borderRadius ?? BorderRadius.circular(24);
-    final fill = color ?? AppColors.card;
+    final fill = color ?? palette.card;
 
     if (onTap != null) {
       return HumPressable(
         onTap: onTap,
         fill: fill,
-        edgeColor: AppColors.edge,
+        edgeColor: palette.edge,
         borderRadius: radius,
         edgeHeight: 4,
         padding: padding,
@@ -203,13 +197,13 @@ class AppCard extends StatelessWidget {
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink.withAlpha(16),
+            color: palette.ink.withAlpha(16),
             blurRadius: 18,
             offset: const Offset(0, 6),
             spreadRadius: -6,
           ),
           BoxShadow(
-            color: AppColors.ink.withAlpha(8),
+            color: palette.ink.withAlpha(8),
             blurRadius: 2,
             offset: const Offset(0, 1),
           ),
@@ -244,11 +238,12 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = foreground ?? AppColors.ink2;
+    final palette = context.hum;
+    final fg = foreground ?? palette.ink2;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: background ?? AppColors.paper2,
+        color: background ?? palette.paper2,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -295,6 +290,7 @@ class GroupMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final stock = humGroupStock(name, colorValue);
     final letter = _letter(name);
     final radius = BorderRadius.circular(size * 0.28);
@@ -306,7 +302,7 @@ class GroupMark extends StatelessWidget {
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink.withAlpha(30),
+            color: palette.ink.withAlpha(30),
             offset: Offset(0, size * 0.065),
             blurRadius: 0,
           ),
@@ -322,10 +318,7 @@ class GroupMark extends StatelessWidget {
                   iconAsset,
                   width: size * 0.56,
                   height: size * 0.56,
-                  colorFilter: const ColorFilter.mode(
-                    AppColors.ink,
-                    BlendMode.srcIn,
-                  ),
+                  colorFilter: ColorFilter.mode(palette.ink, BlendMode.srcIn),
                   semanticsLabel: name,
                 )
               : Text(
@@ -335,7 +328,7 @@ class GroupMark extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     fontSize: size * 0.46,
                     height: 1.0,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                 ),
         ),
@@ -352,16 +345,19 @@ class GroupMark extends StatelessWidget {
   }
 }
 
-Color budgetStatusColor(double ratio) {
-  if (ratio > 1) return AppColors.danger;
-  if (ratio >= 0.8) return AppColors.amberInk;
-  return AppColors.mintDeep;
+Color budgetStatusColor(double ratio, [HumPalette palette = HumPalettes.pear]) {
+  if (ratio > 1) return palette.danger;
+  if (ratio >= 0.8) return palette.amberInk;
+  return palette.mintDeep;
 }
 
-Color budgetStatusSoftColor(double ratio) {
-  if (ratio > 1) return AppColors.dangerSoft;
-  if (ratio >= 0.8) return AppColors.sandSoft;
-  return AppColors.mintSoft;
+Color budgetStatusSoftColor(
+  double ratio, [
+  HumPalette palette = HumPalettes.pear,
+]) {
+  if (ratio > 1) return palette.dangerSoft;
+  if (ratio >= 0.8) return palette.sandSoft;
+  return palette.mintSoft;
 }
 
 class BudgetBar extends StatelessWidget {
@@ -380,13 +376,14 @@ class BudgetBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final clamped = ratio.isFinite ? ratio.clamp(0.0, 1.0) : 0.0;
-    final barColor = color ?? budgetStatusColor(ratio);
+    final barColor = color ?? budgetStatusColor(ratio, palette);
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: Container(
         height: height,
-        color: trackColor ?? AppColors.paper3,
+        color: trackColor ?? palette.paper3,
         alignment: Alignment.centerLeft,
         child: FractionallySizedBox(
           widthFactor: clamped.toDouble(),
@@ -430,14 +427,11 @@ class HumEmptyArt extends StatelessWidget {
   final String glyph;
   final Color? field;
 
-  const HumEmptyArt({
-    super.key,
-    required this.glyph,
-    this.field,
-  });
+  const HumEmptyArt({super.key, required this.glyph, this.field});
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return SizedBox(
       width: 176,
       height: 138,
@@ -448,14 +442,14 @@ class HumEmptyArt extends StatelessWidget {
             offset: const Offset(9, 2),
             child: Transform.rotate(
               angle: 0.09,
-              child: const TornPaper(
-                color: AppColors.sugar,
+              child: TornPaper(
+                color: palette.sugar,
                 tornBottom: true,
                 amplitude: 6,
                 tooth: 12,
                 seed: 8,
                 shadow: false,
-                child: SizedBox(width: 126, height: 98),
+                child: const SizedBox(width: 126, height: 98),
               ),
             ),
           ),
@@ -464,7 +458,7 @@ class HumEmptyArt extends StatelessWidget {
             child: Transform.rotate(
               angle: -0.035,
               child: TornPaper(
-                color: field ?? AppColors.card,
+                color: field ?? palette.card,
                 tornBottom: true,
                 amplitude: 7,
                 tooth: 13,
@@ -483,7 +477,7 @@ class HumEmptyArt extends StatelessWidget {
                         fontSize: glyph.length > 2 ? 32 : 48,
                         height: 1.0,
                         letterSpacing: -1.0,
-                        color: AppColors.ink,
+                        color: palette.ink,
                       ),
                     ),
                   ),
@@ -491,10 +485,7 @@ class HumEmptyArt extends StatelessWidget {
               ),
             ),
           ),
-          const Positioned(
-            top: 0,
-            child: TapeStrip(width: 46, angle: -0.07),
-          ),
+          const Positioned(top: 0, child: TapeStrip(width: 46, angle: -0.07)),
         ],
       ),
     );
@@ -539,15 +530,12 @@ class EmptyState extends StatelessWidget {
                 body,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.muted,
-                      height: 1.5,
-                    ),
+                  color: context.hum.muted,
+                  height: 1.5,
+                ),
               ),
             ),
-            if (action != null) ...[
-              const SizedBox(height: 22),
-              action!,
-            ],
+            if (action != null) ...[const SizedBox(height: 22), action!],
           ],
         ),
       ),
@@ -570,10 +558,11 @@ class HumDateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(14),
       edgeHeight: 3,
       grain: 0.5,
@@ -592,8 +581,11 @@ class HumDateButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Icon(Icons.calendar_today_rounded,
-                  size: 15, color: AppColors.muted),
+              Icon(
+                Icons.calendar_today_rounded,
+                size: 15,
+                color: palette.muted,
+              ),
             ],
           ),
         ],
@@ -626,8 +618,8 @@ Future<bool> showConfirmDialog(
           FilledButton(
             style: destructive
                 ? FilledButton.styleFrom(
-                    backgroundColor: AppColors.danger,
-                    foregroundColor: AppColors.paper,
+                    backgroundColor: context.hum.danger,
+                    foregroundColor: context.hum.paper,
                   )
                 : null,
             onPressed: () => Navigator.of(context).pop(true),
@@ -654,12 +646,13 @@ Future<T?> showAppSheet<T>({
   required WidgetBuilder builder,
   bool isScrollControlled = true,
 }) {
+  final palette = context.hum;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     useSafeArea: true,
-    backgroundColor: AppColors.transparent,
-    barrierColor: AppColors.ink.withAlpha(90),
+    backgroundColor: palette.transparent,
+    barrierColor: palette.ink.withAlpha(90),
     builder: (sheetContext) {
       return Padding(
         padding: EdgeInsets.only(
@@ -670,12 +663,9 @@ Future<T?> showAppSheet<T>({
           amplitude: 8,
           tooth: 15,
           seed: 5,
-          color: AppColors.paper,
+          color: palette.paper,
           shadow: false,
-          child: SafeArea(
-            top: false,
-            child: builder(sheetContext),
-          ),
+          child: SafeArea(top: false, child: builder(sheetContext)),
         ),
       );
     },
@@ -725,7 +715,7 @@ class SheetHeader extends StatelessWidget {
                 onPressed: onClose ?? () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close_rounded),
                 tooltip: context.s.close,
-                color: AppColors.ink,
+                color: context.hum.ink,
               ),
             ],
           ),
@@ -759,12 +749,13 @@ Future<String?> showGroupPickerSheet(
                 itemCount: groups.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
+                  final palette = context.hum;
                   final group = groups[index];
                   final selected = group.id == selectedId;
                   return HumPressable(
                     onTap: () => Navigator.of(sheetContext).pop(group.id),
-                    fill: selected ? AppColors.pear : AppColors.card,
-                    edgeColor: selected ? AppColors.pearDeep : AppColors.edge,
+                    fill: selected ? palette.pear : palette.card,
+                    edgeColor: selected ? palette.pearDeep : palette.edge,
                     borderRadius: BorderRadius.circular(16),
                     edgeHeight: 4,
                     grain: selected ? 1 : 0.5,
@@ -788,8 +779,7 @@ Future<String?> showGroupPickerSheet(
                           ),
                         ),
                         if (selected)
-                          const Icon(Icons.check_rounded,
-                              color: AppColors.ink),
+                          Icon(Icons.check_rounded, color: palette.ink),
                       ],
                     ),
                   );

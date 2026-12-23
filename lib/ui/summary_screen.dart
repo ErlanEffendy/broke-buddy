@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/date_keys.dart';
@@ -47,10 +47,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
   Future<void> _openFilters(DateTime today) async {
     final result = await showTopFilterPanel<SummaryFilterState>(
       context: context,
-      builder: (_) => _SummaryFilterPanel(
-        filters: _filters,
-        today: today,
-      ),
+      builder: (_) => _SummaryFilterPanel(filters: _filters, today: today),
     );
     if (result == null || !mounted) return;
     setState(() => _filters = result);
@@ -62,6 +59,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final s = context.s;
     final ins = context.iS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final service = ref.watch(ledgerServiceProvider);
     final today = dateOnly(service.now);
@@ -82,16 +80,20 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
         ref.watch(periodsProvider).valueOrNull ?? const <GroupPeriod>[];
     final debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
     final debtEntries =
-        ref.watch(debtLedgerEntriesProvider).valueOrNull ?? const <DebtLedgerEntry>[];
+        ref.watch(debtLedgerEntriesProvider).valueOrNull ??
+        const <DebtLedgerEntry>[];
     final debtStatuses = watchExpenseDebtStatuses(ref);
 
-    final loading = (entriesAsync.isLoading && allEntries.isEmpty) ||
+    final loading =
+        (entriesAsync.isLoading && allEntries.isEmpty) ||
         (groupsAsync.isLoading && groups.isEmpty);
 
     final entries = allEntries
-        .where((e) =>
-            resolvedRange == null ||
-            keyInRange(e.occurredOn, startKey!, endKey!))
+        .where(
+          (e) =>
+              resolvedRange == null ||
+              keyInRange(e.occurredOn, startKey!, endKey!),
+        )
         .toList();
     switch (_filters.sort) {
       case SummarySort.newest:
@@ -131,8 +133,9 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
       if (status == null) continue;
       final remaining = status.remaining;
       if (remaining > 0) {
-        unpaidLinkedExpense +=
-            remaining > entry.amount ? entry.amount : remaining;
+        unpaidLinkedExpense += remaining > entry.amount
+            ? entry.amount
+            : remaining;
       }
     }
     final gross = totalIncome - (totalExpense - unpaidLinkedExpense);
@@ -158,9 +161,10 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final rangeText = resolvedRange == null
         ? s.filterAllTime
         : startKey == endKey
-            ? formatDate(startKey!, locale)
-            : formatPeriodLabel(startKey!, endKey!, locale);
-    final filtersActive = _filters.preset != DateRangePreset.thisMonth ||
+        ? formatDate(startKey!, locale)
+        : formatPeriodLabel(startKey!, endKey!, locale);
+    final filtersActive =
+        _filters.preset != DateRangePreset.thisMonth ||
         _filters.sort != SummarySort.newest;
 
     // Insights are independent of the Summary date filter: they read active
@@ -226,15 +230,18 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.date_range_rounded,
-                              size: 16, color: AppColors.muted),
+                          Icon(
+                            Icons.date_range_rounded,
+                            size: 16,
+                            color: palette.muted,
+                          ),
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
                               rangeText,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.ink2,
+                                color: palette.ink2,
                               ),
                             ),
                           ),
@@ -264,20 +271,20 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                                 child: _DebtMini(
                                   label: s.summaryDebtOwe,
                                   amount: debtOwe,
-                                  color: AppColors.amberInk,
+                                  color: palette.amberInk,
                                 ),
                               ),
                               Container(
                                 width: 1,
                                 height: 36,
-                                color: AppColors.rule,
+                                color: palette.rule,
                               ),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: _DebtMini(
                                   label: s.summaryDebtReceivable,
                                   amount: debtReceivable,
-                                  color: AppColors.mintDeep,
+                                  color: palette.mintDeep,
                                 ),
                               ),
                             ],
@@ -318,7 +325,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                             child: Text(
                               s.summaryNoData,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.muted,
+                                color: palette.muted,
                               ),
                             ),
                           ),
@@ -350,10 +357,13 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 1.5),
-                            child: Icon(Icons.info_outline_rounded,
-                                size: 14, color: AppColors.muted),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1.5),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: palette.muted,
+                            ),
                           ),
                           const SizedBox(width: 7),
                           Expanded(
@@ -388,8 +398,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                         key: const Key('summary_recap_card'),
                         recaps: completedRecaps,
                         onWeeklyTap: () => showWeeklyRecapSheet(context),
-                        onPeriodTap: (group, period) =>
-                            showPeriodRecapSheet(
+                        onPeriodTap: (group, period) => showPeriodRecapSheet(
                           context,
                           group: group,
                           period: period,
@@ -467,7 +476,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
           content: Text(s.entryDeleted),
           action: SnackBarAction(
             label: ins.undo,
-            textColor: AppColors.pear,
+            textColor: context.hum.pear,
             onPressed: () async {
               try {
                 await service.restoreLedgerEntry(entryId);
@@ -541,10 +550,7 @@ class _SummaryFilterPanel extends StatefulWidget {
   final SummaryFilterState filters;
   final DateTime today;
 
-  const _SummaryFilterPanel({
-    required this.filters,
-    required this.today,
-  });
+  const _SummaryFilterPanel({required this.filters, required this.today});
 
   @override
   State<_SummaryFilterPanel> createState() => _SummaryFilterPanelState();
@@ -670,12 +676,13 @@ class _TotalsField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return TornPaper(
       tornBottom: true,
       amplitude: 6,
       tooth: 14,
       seed: 51,
-      color: AppColors.pear,
+      color: palette.pear,
       shadow: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
@@ -695,18 +702,15 @@ class _TotalsField extends StatelessWidget {
                   width: 1,
                   height: 58,
                   margin: const EdgeInsets.symmetric(horizontal: 12),
-                  color: AppColors.ink.withAlpha(44),
+                  color: palette.ink.withAlpha(44),
                 ),
                 Expanded(
-                  child: _FieldFigure(
-                    label: labelIncome,
-                    amount: totalIncome,
-                  ),
+                  child: _FieldFigure(label: labelIncome, amount: totalIncome),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            Divider(height: 1, color: AppColors.ink.withAlpha(34)),
+            Divider(height: 1, color: palette.ink.withAlpha(34)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -715,7 +719,7 @@ class _TotalsField extends StatelessWidget {
                     labelGross,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w500,
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                     ),
                   ),
                 ),
@@ -723,7 +727,7 @@ class _TotalsField extends StatelessWidget {
                   '${gross > 0 ? '+' : ''}${formatRupiah(gross)}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: gross < 0 ? AppColors.danger : AppColors.ink2,
+                    color: gross < 0 ? palette.danger : palette.ink2,
                   ),
                 ),
               ],
@@ -738,7 +742,7 @@ class _TotalsField extends StatelessWidget {
                   '${net > 0 ? '+' : ''}${formatRupiah(net)}',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: net < 0 ? AppColors.danger : AppColors.ink,
+                    color: net < 0 ? palette.danger : palette.ink,
                   ),
                 ),
               ],
@@ -759,13 +763,14 @@ class _FieldFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: theme.textTheme.bodySmall?.copyWith(
-            color: AppColors.ink2,
+            color: palette.ink2,
             fontWeight: FontWeight.w600,
           ),
           maxLines: 1,
@@ -781,7 +786,7 @@ class _FieldFigure extends StatelessWidget {
               fontSize: 28,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.6,
-              color: AppColors.ink,
+              color: palette.ink,
             ),
           ),
         ),
@@ -840,6 +845,7 @@ class _BreakdownRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     final ratio = total <= 0 ? 0.0 : amount / total;
     final percent = (ratio * 100).round();
     return Padding(
@@ -882,8 +888,8 @@ class _BreakdownRow extends StatelessWidget {
                     Expanded(
                       child: BudgetBar(
                         ratio: ratio,
-                        color: AppColors.ink,
-                        trackColor: AppColors.paper3,
+                        color: palette.ink,
+                        trackColor: palette.paper3,
                         height: 6,
                       ),
                     ),
@@ -925,6 +931,7 @@ class _SummaryEntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final isIncome = entry.kind == 'income';
     final note = entry.note.trim();
     final title = isIncome
@@ -944,24 +951,24 @@ class _SummaryEntryRow extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.mintSoft,
+                  color: palette.mintSoft,
                   borderRadius: BorderRadius.circular(11),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: AppColors.edge,
-                      offset: Offset(0, 2),
+                      color: palette.edge,
+                      offset: const Offset(0, 2),
                       blurRadius: 0,
                     ),
                   ],
                 ),
-                child: const Text(
+                child: Text(
                   '+',
                   style: TextStyle(
                     fontFamily: 'Chillax',
                     fontWeight: FontWeight.w600,
                     fontSize: 22,
                     height: 1.0,
-                    color: AppColors.mintDeep,
+                    color: palette.mintDeep,
                   ),
                 ),
               )
@@ -996,15 +1003,15 @@ class _SummaryEntryRow extends StatelessWidget {
                         Text(
                           note,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.ink2,
+                            color: palette.ink2,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       if (entry.source == entrySourceWidget)
                         Pill(
                           label: s.entrySourceWidget,
-                          foreground: AppColors.blue,
-                          background: AppColors.sugar,
+                          foreground: palette.blue,
+                          background: palette.sugar,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 2,
@@ -1024,7 +1031,7 @@ class _SummaryEntryRow extends StatelessWidget {
               '${isIncome ? '+' : '-'}${formatRupiah(entry.amount)}',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: isIncome ? AppColors.mintDeep : AppColors.ink,
+                color: isIncome ? palette.mintDeep : palette.ink,
               ),
             ),
           ],

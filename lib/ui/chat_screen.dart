@@ -75,13 +75,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await service.appendUserMessage(raw);
       _controller.clear();
 
-      final List<ExpenseGroup> groups = ref.read(groupsProvider).valueOrNull ??
+      final List<ExpenseGroup> groups =
+          ref.read(groupsProvider).valueOrNull ??
           await ref.read(groupsProvider.future) ??
           const [];
       final List<GroupAlias> aliases =
           ref.read(groupAliasesProvider).valueOrNull ??
-              await ref.read(groupAliasesProvider.future) ??
-              const [];
+          await ref.read(groupAliasesProvider.future) ??
+          const [];
 
       final outcomes = parseChatMessage(
         raw,
@@ -119,9 +120,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  Future<void> _openForm({
-    List<AttachmentInfo> attachments = const [],
-  }) async {
+  Future<void> _openForm({List<AttachmentInfo> attachments = const []}) async {
     var keepGoing = true;
     var pendingAttachments = attachments;
     while (keepGoing && mounted) {
@@ -206,13 +205,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _openFormat() async {
-    final List<ExpenseGroup> groups = ref.read(groupsProvider).valueOrNull ??
+    final List<ExpenseGroup> groups =
+        ref.read(groupsProvider).valueOrNull ??
         await ref.read(groupsProvider.future) ??
         const [];
     final List<GroupAlias> aliases =
         ref.read(groupAliasesProvider).valueOrNull ??
-            await ref.read(groupAliasesProvider.future) ??
-            const [];
+        await ref.read(groupAliasesProvider.future) ??
+        const [];
     if (!mounted) return;
     await showFormatSheet(
       context,
@@ -237,9 +237,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
 
   @override
@@ -251,12 +251,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (messagesAsync.hasValue) {
       _lastMessages = messagesAsync.value!;
     }
-    final groups = ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
+    final groups =
+        ref.watch(groupsProvider).valueOrNull ?? const <ExpenseGroup>[];
     final aliases =
         ref.watch(groupAliasesProvider).valueOrNull ?? const <GroupAlias>[];
     final debtStatuses = watchExpenseDebtStatuses(ref);
     final allLedgerEntries =
-        ref.watch(allLedgerEntriesProvider).valueOrNull ?? const <LedgerEntry>[];
+        ref.watch(allLedgerEntriesProvider).valueOrNull ??
+        const <LedgerEntry>[];
     final deletedEntries = [
       for (final entry in allLedgerEntries)
         if (entry.deletedAt != null) entry,
@@ -268,9 +270,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
 
-    final activeGroups =
-        groups.where((g) => g.archivedAt == null).toList()
-          ..sort((a, b) => b.sortOrder.compareTo(a.sortOrder));
+    final activeGroups = groups.where((g) => g.archivedAt == null).toList()
+      ..sort((a, b) => b.sortOrder.compareTo(a.sortOrder));
     final firstGroup = activeGroups.isEmpty ? null : activeGroups.first;
     final examples = <String>[
       if (firstGroup != null)
@@ -291,8 +292,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final label = day == todayKey
             ? s.chatToday
             : day == yesterdayKey
-                ? s.chatYesterday
-                : formatDateLong(day, locale);
+            ? s.chatYesterday
+            : formatDateLong(day, locale);
         rows.add(_DateRow(label));
       }
       rows.add(_MessageRow(message));
@@ -329,39 +330,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: messagesAsync.isLoading && messages.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : messages.isEmpty
-                    ? _ChatEmptyState(
-                        title: s.chatEmptyTitle,
-                        body: s.chatEmptyBody,
-                        examplesTitle: s.chatExamplesTitle,
-                        examples: examples,
-                        onExampleTap: _fillComposer,
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        reverse: true,
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        itemCount: displayRows.length,
-                        itemBuilder: (context, index) {
-                          final row = displayRows[index];
-                          return switch (row) {
-                            _DateRow(:final label) =>
-                              _DateSeparator(label: label),
-                            _LoadEarlierRow() => _LoadEarlierButton(
-                                onTap: _loadEarlier,
-                              ),
-                            _MessageRow(:final message) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _MessageView(
-                                  message: message,
-                                  onShowFormat: _openFormat,
-                                  debtStatuses: debtStatuses,
-                                  deletedEntryIds: deletedEntryIds,
-                                  deletedEntries: deletedEntries,
-                                ),
-                              ),
-                          };
-                        },
-                      ),
+                ? _ChatEmptyState(
+                    title: s.chatEmptyTitle,
+                    body: s.chatEmptyBody,
+                    examplesTitle: s.chatExamplesTitle,
+                    examples: examples,
+                    onExampleTap: _fillComposer,
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    reverse: true,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    itemCount: displayRows.length,
+                    itemBuilder: (context, index) {
+                      final row = displayRows[index];
+                      return switch (row) {
+                        _DateRow(:final label) => _DateSeparator(label: label),
+                        _LoadEarlierRow() => _LoadEarlierButton(
+                          onTap: _loadEarlier,
+                        ),
+                        _MessageRow(:final message) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _MessageView(
+                            message: message,
+                            onShowFormat: _openFormat,
+                            debtStatuses: debtStatuses,
+                            deletedEntryIds: deletedEntryIds,
+                            deletedEntries: deletedEntries,
+                          ),
+                        ),
+                      };
+                    },
+                  ),
           ),
           const TemplateChipsRow(),
           _Composer(
@@ -403,13 +403,14 @@ class _DateSeparator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: AppColors.paper2,
+            color: palette.paper2,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
@@ -418,7 +419,7 @@ class _DateSeparator extends StatelessWidget {
               fontFamily: 'Chillax',
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink2,
+              color: palette.ink2,
             ),
           ),
         ),
@@ -468,13 +469,14 @@ class _ChatEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Center(
-            child: HumEmptyArt(glyph: 'Rp', field: AppColors.pear),
+            child: HumEmptyArt(glyph: 'Rp', field: palette.pear),
           ),
           const SizedBox(height: 14),
           Center(
@@ -492,7 +494,7 @@ class _ChatEmptyState extends StatelessWidget {
                 body,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.muted,
+                  color: palette.muted,
                   height: 1.5,
                 ),
               ),
@@ -508,8 +510,8 @@ class _ChatEmptyState extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: HumPressable(
                 onTap: () => onExampleTap(example),
-                fill: AppColors.card,
-                edgeColor: AppColors.edge,
+                fill: palette.card,
+                edgeColor: palette.edge,
                 borderRadius: BorderRadius.circular(14),
                 edgeHeight: 3,
                 padding: const EdgeInsets.symmetric(
@@ -521,17 +523,20 @@ class _ChatEmptyState extends StatelessWidget {
                     Expanded(
                       child: Text(
                         example,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
-                          color: AppColors.ink,
+                          color: palette.ink,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(Icons.north_west_rounded,
-                        size: 17, color: AppColors.muted),
+                    Icon(
+                      Icons.north_west_rounded,
+                      size: 17,
+                      color: palette.muted,
+                    ),
                   ],
                 ),
               ),
@@ -541,17 +546,17 @@ class _ChatEmptyState extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1.5),
-                child: Icon(Icons.info_outline_rounded,
-                    size: 15, color: AppColors.muted),
+              Padding(
+                padding: const EdgeInsets.only(top: 1.5),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 15,
+                  color: palette.muted,
+                ),
               ),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(
-                  s.formatTapToUse,
-                  style: theme.textTheme.bodySmall,
-                ),
+                child: Text(s.formatTapToUse, style: theme.textTheme.bodySmall),
               ),
             ],
           ),
@@ -598,6 +603,7 @@ class _MessageViewState extends State<_MessageView> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final message = widget.message;
     if (message.role == chatRoleUser) {
       return Align(
@@ -607,7 +613,7 @@ class _MessageViewState extends State<_MessageView> {
             maxWidth: MediaQuery.sizeOf(context).width * 0.82,
           ),
           child: PaperSurface(
-            color: AppColors.ink,
+            color: palette.ink,
             seed: 17,
             grain: 0.8,
             borderRadius: const BorderRadius.only(
@@ -620,8 +626,8 @@ class _MessageViewState extends State<_MessageView> {
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
               child: Text(
                 message.body,
-                style: const TextStyle(
-                  color: AppColors.paper,
+                style: TextStyle(
+                  color: palette.paper,
                   fontSize: 15.5,
                   height: 1.4,
                   fontWeight: FontWeight.w500,
@@ -665,10 +671,7 @@ class _MessageViewState extends State<_MessageView> {
           onShowFormat: widget.onShowFormat,
         );
       case chatKindRecurringDue:
-        return RecurringDueCard(
-          key: ValueKey(message.id),
-          message: message,
-        );
+        return RecurringDueCard(key: ValueKey(message.id), message: message);
       default:
         return Align(
           alignment: Alignment.centerLeft,
@@ -700,10 +703,11 @@ class _Composer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.paper,
-        border: Border(top: BorderSide(color: AppColors.rule)),
+      decoration: BoxDecoration(
+        color: palette.paper,
+        border: Border(top: BorderSide(color: palette.rule)),
       ),
       child: SafeArea(
         top: false,
@@ -736,20 +740,20 @@ class _Composer extends StatelessWidget {
                   HumPressable(
                     key: const Key('chat_attach_button'),
                     onTap: onAttach,
-                    fill: AppColors.card,
-                    edgeColor: AppColors.edge,
+                    fill: palette.card,
+                    edgeColor: palette.edge,
                     borderRadius: BorderRadius.circular(14),
                     edgeHeight: 3,
                     grain: 0.5,
                     padding: EdgeInsets.zero,
                     semanticLabel: s.chatAttachTooltip,
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 44,
                       height: 48,
                       child: Center(
                         child: Icon(
                           Icons.attach_file_rounded,
-                          color: AppColors.ink2,
+                          color: palette.ink2,
                           size: 21,
                         ),
                       ),
@@ -765,12 +769,12 @@ class _Composer extends StatelessWidget {
                       maxLines: 4,
                       textCapitalization: TextCapitalization.sentences,
                       keyboardType: TextInputType.multiline,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Chillax',
                         fontSize: 15.5,
                         height: 1.35,
                         fontWeight: FontWeight.w500,
-                        color: AppColors.ink,
+                        color: palette.ink,
                       ),
                       decoration: InputDecoration(
                         hintText: s.chatInputHint,
@@ -790,8 +794,8 @@ class _Composer extends StatelessWidget {
                       return HumPressable(
                         key: const Key('chat_send'),
                         onTap: canSend ? onSend : null,
-                        fill: AppColors.pear,
-                        edgeColor: AppColors.pearDeep,
+                        fill: palette.pear,
+                        edgeColor: palette.pearDeep,
                         borderRadius: BorderRadius.circular(16),
                         edgeHeight: 4,
                         grain: 1,
@@ -802,17 +806,17 @@ class _Composer extends StatelessWidget {
                           height: 48,
                           child: Center(
                             child: sending
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: AppColors.ink,
+                                      color: palette.ink,
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.arrow_upward_rounded,
-                                    color: AppColors.ink,
+                                    color: palette.ink,
                                     size: 22,
                                   ),
                           ),
@@ -844,10 +848,11 @@ class _ComposerAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.card,
-      edgeColor: AppColors.edge,
+      fill: palette.card,
+      edgeColor: palette.edge,
       borderRadius: BorderRadius.circular(12),
       edgeHeight: 3,
       grain: 0.5,
@@ -855,15 +860,15 @@ class _ComposerAction extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: AppColors.ink2),
+          Icon(icon, size: 15, color: palette.ink2),
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink2,
+              color: palette.ink2,
             ),
           ),
         ],

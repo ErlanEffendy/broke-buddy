@@ -16,7 +16,7 @@ Map<String, ExpenseDebtStatus> watchExpenseDebtStatuses(WidgetRef ref) {
   final people = ref.watch(peopleProvider).valueOrNull ?? const <Person>[];
   final debtEntries =
       ref.watch(debtLedgerEntriesProvider).valueOrNull ??
-          const <DebtLedgerEntry>[];
+      const <DebtLedgerEntry>[];
   return buildExpenseDebtStatuses(
     debtEntries: debtEntries,
     debts: debts,
@@ -30,7 +30,7 @@ Map<String, ExpenseDebtStatus> readExpenseDebtStatuses(WidgetRef ref) {
   final people = ref.read(peopleProvider).valueOrNull ?? const <Person>[];
   final debtEntries =
       ref.read(debtLedgerEntriesProvider).valueOrNull ??
-          const <DebtLedgerEntry>[];
+      const <DebtLedgerEntry>[];
   return buildExpenseDebtStatuses(
     debtEntries: debtEntries,
     debts: debts,
@@ -44,15 +44,12 @@ class ExpenseDebtPills extends StatelessWidget {
   final ExpenseDebtStatus status;
   final bool dense;
 
-  const ExpenseDebtPills({
-    super.key,
-    required this.status,
-    this.dense = false,
-  });
+  const ExpenseDebtPills({super.key, required this.status, this.dense = false});
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final iOwe = status.direction == DebtKeys.iOwe;
     final linkLabel = iOwe
         ? s.debtLinkIOwe(status.personName)
@@ -63,17 +60,18 @@ class ExpenseDebtPills extends StatelessWidget {
     switch (status.state) {
       case ExpenseDebtState.paid:
         stateLabel = s.debtStatusPaid;
-        stateFg = AppColors.mintDeep;
-        stateBg = AppColors.mintSoft;
+        stateFg = palette.mintDeep;
+        stateBg = palette.mintSoft;
       case ExpenseDebtState.partial:
-        stateLabel = '${s.debtStatusPartial}, '
+        stateLabel =
+            '${s.debtStatusPartial}, '
             '${s.debtStatusPartialDetail(formatRupiah(status.remaining))}';
-        stateFg = AppColors.amberInk;
-        stateBg = AppColors.sugar;
+        stateFg = palette.amberInk;
+        stateBg = palette.sugar;
       case ExpenseDebtState.unpaid:
         stateLabel = s.debtStatusUnpaid;
-        stateFg = AppColors.amberInk;
-        stateBg = AppColors.sandSoft;
+        stateFg = palette.amberInk;
+        stateBg = palette.sandSoft;
     }
     final padding = dense
         ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
@@ -84,8 +82,8 @@ class ExpenseDebtPills extends StatelessWidget {
       children: [
         Pill(
           label: linkLabel,
-          foreground: iOwe ? AppColors.amberInk : AppColors.mintDeep,
-          background: iOwe ? AppColors.sandSoft : AppColors.mintSoft,
+          foreground: iOwe ? palette.amberInk : palette.mintDeep,
+          background: iOwe ? palette.sandSoft : palette.mintSoft,
           padding: padding,
         ),
         Pill(

@@ -190,6 +190,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final period = widget.period;
@@ -233,14 +234,17 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.paper2,
+                      color: palette.paper2,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.event_repeat_rounded,
-                            size: 18, color: AppColors.ink2),
+                        Icon(
+                          Icons.event_repeat_rounded,
+                          size: 18,
+                          color: palette.ink2,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -262,8 +266,8 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                                     const SizedBox(width: 6),
                                     Pill(
                                       label: s.periodTransitionLabel,
-                                      foreground: AppColors.ink2,
-                                      background: AppColors.sugar,
+                                      foreground: palette.ink2,
+                                      background: palette.sugar,
                                     ),
                                   ],
                                 ],
@@ -284,7 +288,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                   s.periodBudgetLabel,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontSize: 14,
-                    color: AppColors.ink2,
+                    color: palette.ink2,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -307,20 +311,23 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: AppColors.dangerSoft,
+                      color: palette.dangerSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline_rounded,
-                            size: 18, color: AppColors.danger),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: palette.danger,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _error!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.danger,
+                              color: palette.danger,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -343,7 +350,7 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                   Center(
                     child: TextButton.icon(
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
+                        foregroundColor: palette.danger,
                       ),
                       onPressed: _busy ? null : _delete,
                       icon: const Icon(Icons.delete_outline_rounded),
@@ -358,8 +365,9 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
                       key: const Key('period_change_cycle'),
                       onPressed: _busy
                           ? null
-                          : () => Navigator.of(context)
-                              .pop(PeriodFormResult.changeCycle),
+                          : () => Navigator.of(
+                              context,
+                            ).pop(PeriodFormResult.changeCycle),
                       icon: const Icon(Icons.event_repeat_rounded),
                       label: Text(s.groupDetailChangeCycle),
                     ),
@@ -373,5 +381,3 @@ class _PeriodFormSheetState extends ConsumerState<PeriodFormSheet> {
     );
   }
 }
-
-

@@ -78,8 +78,10 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
     _fixedEnd = addDays(today, 6);
     if (group != null) {
       final existing = widget.aliases
-          .where((a) =>
-              a.groupId == group.id && a.alias != normalizeAlias(group.name))
+          .where(
+            (a) =>
+                a.groupId == group.id && a.alias != normalizeAlias(group.name),
+          )
           .map((a) => a.alias)
           .toList();
       _aliasesController = TextEditingController(text: existing.join(', '));
@@ -176,9 +178,12 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
           colorValue: _colorValue,
           iconKey: _iconKey,
           scheduleType: _scheduleType,
-          cycleStartDate:
-              _scheduleType == scheduleMonthly ? dateKey(_cycleStart) : null,
-          startDate: _scheduleType == scheduleFixed ? dateKey(_fixedStart) : null,
+          cycleStartDate: _scheduleType == scheduleMonthly
+              ? dateKey(_cycleStart)
+              : null,
+          startDate: _scheduleType == scheduleFixed
+              ? dateKey(_fixedStart)
+              : null,
           endDate: _scheduleType == scheduleFixed ? dateKey(_fixedEnd) : null,
           budgetAmount: budget,
           aliases: _parsedAliases(),
@@ -205,6 +210,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
+    final palette = context.hum;
     final theme = Theme.of(context);
     final locale = context.localeCode;
     final service = ref.read(ledgerServiceProvider);
@@ -213,7 +219,11 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
       if (!groupColorChoices.contains(_colorValue)) _colorValue,
     ];
 
-    final cyclePreview = previewMonthlyCycles(_cycleStart, service.now, count: 3);
+    final cyclePreview = previewMonthlyCycles(
+      _cycleStart,
+      service.now,
+      count: 3,
+    );
     final existingGroup = widget.group;
     final existingIsMonthly = existingGroup?.scheduleType == scheduleMonthly;
     final existingAnchorKey = existingGroup?.cycleStartDate;
@@ -262,10 +272,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                     ),
                     if (_iconKey == null) ...[
                       const SizedBox(width: 12),
-                      Text(
-                        s.groupIconNone,
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      Text(s.groupIconNone, style: theme.textTheme.bodySmall),
                     ],
                   ],
                 ),
@@ -278,13 +285,13 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                       key: const Key('group_icon_none'),
                       selected: _iconKey == null,
                       onTap: () => setState(() => _iconKey = null),
-                      child: const Text(
+                      child: Text(
                         'Aa',
                         style: TextStyle(
                           fontFamily: 'Chillax',
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
-                          color: AppColors.ink,
+                          color: palette.ink,
                         ),
                       ),
                     ),
@@ -297,8 +304,8 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                           option.assetPath,
                           width: 22,
                           height: 22,
-                          colorFilter: const ColorFilter.mode(
-                            AppColors.ink,
+                          colorFilter: ColorFilter.mode(
+                            palette.ink,
                             BlendMode.srcIn,
                           ),
                         ),
@@ -322,23 +329,26 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                           decoration: BoxDecoration(
                             color: Color(color),
                             shape: BoxShape.circle,
-                            boxShadow: const [
+                            boxShadow: [
                               BoxShadow(
-                                color: AppColors.edge,
-                                offset: Offset(0, 2),
+                                color: palette.edge,
+                                offset: const Offset(0, 2),
                                 blurRadius: 0,
                               ),
                             ],
                             border: Border.all(
                               color: _colorValue == color
-                                  ? AppColors.ink
-                                  : AppColors.rule,
+                                  ? palette.ink
+                                  : palette.rule,
                               width: _colorValue == color ? 2.5 : 1,
                             ),
                           ),
                           child: _colorValue == color
-                              ? const Icon(Icons.check_rounded,
-                                  size: 18, color: AppColors.ink)
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: palette.ink,
+                                )
                               : null,
                         ),
                       ),
@@ -362,7 +372,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.paper2,
+                      color: palette.paper2,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Column(
@@ -375,7 +385,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                                   ? Icons.event_repeat_rounded
                                   : Icons.date_range_rounded,
                               size: 18,
-                              color: AppColors.ink2,
+                              color: palette.ink2,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -430,10 +440,7 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                       onTap: _pickCycleStart,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      s.groupCycleHelper,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    Text(s.groupCycleHelper, style: theme.textTheme.bodySmall),
                     const SizedBox(height: 12),
                     CyclePreviewCard(
                       lines: [
@@ -491,20 +498,23 @@ class _GroupFormSheetState extends ConsumerState<GroupFormSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: AppColors.dangerSoft,
+                      color: palette.dangerSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline_rounded,
-                            size: 18, color: AppColors.danger),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: palette.danger,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _error!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.danger,
+                              color: palette.danger,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -537,12 +547,12 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontSize: 14,
-            color: AppColors.ink2,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: palette.ink2),
     );
   }
 }
@@ -561,6 +571,7 @@ class _IconChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(11),
@@ -569,16 +580,16 @@ class _IconChoice extends StatelessWidget {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.pear : AppColors.card,
+          color: selected ? palette.pear : palette.card,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: selected ? AppColors.ink : AppColors.rule,
+            color: selected ? palette.ink : palette.rule,
             width: selected ? 2 : 1,
           ),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: AppColors.edge,
-              offset: Offset(0, 2),
+              color: palette.edge,
+              offset: const Offset(0, 2),
               blurRadius: 0,
             ),
           ],

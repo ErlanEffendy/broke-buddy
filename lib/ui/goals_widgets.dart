@@ -113,6 +113,7 @@ class GoalsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final allGoals =
         ref.watch(savingsGoalsProvider).valueOrNull ?? const <SavingsGoal>[];
@@ -136,13 +137,13 @@ class GoalsSection extends ConsumerWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.pear,
+                  color: palette.pear,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.savings_outlined,
                   size: 21,
-                  color: AppColors.ink,
+                  color: palette.ink,
                 ),
               ),
               const SizedBox(width: 12),
@@ -209,7 +210,7 @@ class GoalsSection extends ConsumerWidget {
               g.goalArchivedSection,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink2,
+                color: palette.ink2,
               ),
             ),
           ),
@@ -259,6 +260,7 @@ class GoalsSummaryCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final allGoals =
         ref.watch(savingsGoalsProvider).valueOrNull ?? const <SavingsGoal>[];
     final contributions =
@@ -288,13 +290,13 @@ class GoalsSummaryCard extends ConsumerWidget {
                 height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.pear,
+                  color: palette.pear,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.savings_outlined,
                   size: 18,
-                  color: AppColors.ink,
+                  color: palette.ink,
                 ),
               ),
               const SizedBox(width: 10),
@@ -322,7 +324,7 @@ class GoalsSummaryCard extends ConsumerWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink2,
+                        color: palette.ink2,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -348,7 +350,7 @@ class GoalsSummaryCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                     ),
                   ),
                 ),
@@ -358,7 +360,7 @@ class GoalsSummaryCard extends ConsumerWidget {
           const SizedBox(height: 10),
           BudgetBar(
             ratio: _goalProgress(totalSaved, totalTarget),
-            color: AppColors.ink,
+            color: palette.ink,
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < previewGoals.length; i++) ...[
@@ -400,6 +402,7 @@ class _GoalDetailSheet extends ConsumerWidget {
     final g = context.gS;
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final allGoals =
         ref.watch(savingsGoalsProvider).valueOrNull ?? const <SavingsGoal>[];
@@ -496,8 +499,8 @@ class _GoalDetailSheet extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 Pill(
                                   label: g.goalArchivedBadge,
-                                  foreground: AppColors.muted,
-                                  background: AppColors.paper2,
+                                  foreground: palette.muted,
+                                  background: palette.paper2,
                                 ),
                               ],
                             ],
@@ -567,7 +570,7 @@ class _GoalDetailSheet extends ConsumerWidget {
                   Text(
                     g.goalArchivedHint,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.amberInk,
+                      color: palette.amberInk,
                     ),
                   ),
                 ],
@@ -601,7 +604,7 @@ class _GoalDetailSheet extends ConsumerWidget {
                     TextButton.icon(
                       key: const Key('goal_delete_button'),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
+                        foregroundColor: palette.danger,
                       ),
                       onPressed: () => _deleteGoal(context, ref, goal!),
                       icon: const Icon(Icons.delete_outline_rounded, size: 18),
@@ -848,6 +851,7 @@ class _GoalContributionSheetState
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final allGoals =
         ref.watch(savingsGoalsProvider).valueOrNull ?? const <SavingsGoal>[];
@@ -903,13 +907,13 @@ class _GoalContributionSheetState
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.paper2,
+                      color: palette.paper2,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
                       g.goalAvailableToWithdraw(formatRupiah(balance)),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink,
+                        color: palette.ink,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -922,12 +926,12 @@ class _GoalContributionSheetState
                   controller: _amountController,
                   autofocus: true,
                   keyboardType: TextInputType.text,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Chillax',
                     fontSize: 24,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.4,
-                    color: AppColors.ink,
+                    color: palette.ink,
                   ),
                   decoration: InputDecoration(
                     prefixText: 'Rp ',
@@ -941,7 +945,7 @@ class _GoalContributionSheetState
                     child: Text(
                       formatRupiah(amountPreview),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.mintDeep,
+                        color: palette.mintDeep,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1130,6 +1134,7 @@ class _GoalFormSheetState extends ConsumerState<_GoalFormSheet> {
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final locale = context.localeCode;
     final colors = <int>[
       ...groupColorChoices,
@@ -1183,7 +1188,7 @@ class _GoalFormSheetState extends ConsumerState<_GoalFormSheet> {
                     child: Text(
                       formatRupiah(targetPreview),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.mintDeep,
+                        color: palette.mintDeep,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1246,13 +1251,13 @@ class _GoalFormSheetState extends ConsumerState<_GoalFormSheet> {
                         _iconKey = null;
                         _error = null;
                       }),
-                      child: const Text(
+                      child: Text(
                         'Aa',
                         style: TextStyle(
                           fontFamily: 'Chillax',
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
-                          color: AppColors.ink,
+                          color: palette.ink,
                         ),
                       ),
                     ),
@@ -1268,8 +1273,8 @@ class _GoalFormSheetState extends ConsumerState<_GoalFormSheet> {
                           option.assetPath,
                           width: 22,
                           height: 22,
-                          colorFilter: const ColorFilter.mode(
-                            AppColors.ink,
+                          colorFilter: ColorFilter.mode(
+                            palette.ink,
                             BlendMode.srcIn,
                           ),
                         ),
@@ -1297,25 +1302,25 @@ class _GoalFormSheetState extends ConsumerState<_GoalFormSheet> {
                           decoration: BoxDecoration(
                             color: Color(colors[i]),
                             shape: BoxShape.circle,
-                            boxShadow: const [
+                            boxShadow: [
                               BoxShadow(
-                                color: AppColors.edge,
-                                offset: Offset(0, 2),
+                                color: palette.edge,
+                                offset: const Offset(0, 2),
                                 blurRadius: 0,
                               ),
                             ],
                             border: Border.all(
                               color: _colorValue == colors[i]
-                                  ? AppColors.ink
-                                  : AppColors.rule,
+                                  ? palette.ink
+                                  : palette.rule,
                               width: _colorValue == colors[i] ? 2.5 : 1,
                             ),
                           ),
                           child: _colorValue == colors[i]
-                              ? const Icon(
+                              ? Icon(
                                   Icons.check_rounded,
                                   size: 18,
-                                  color: AppColors.ink,
+                                  color: palette.ink,
                                 )
                               : null,
                         ),
@@ -1365,10 +1370,11 @@ class _GoalAddButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return HumPressable(
       onTap: onTap,
-      fill: AppColors.pear,
-      edgeColor: AppColors.pearDeep,
+      fill: palette.pear,
+      edgeColor: palette.pearDeep,
       borderRadius: const BorderRadius.all(Radius.circular(999)),
       edgeHeight: 3,
       grain: 1,
@@ -1376,16 +1382,16 @@ class _GoalAddButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.add_rounded, size: 15, color: AppColors.ink),
+          Icon(Icons.add_rounded, size: 15, color: palette.ink),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Chillax',
               fontWeight: FontWeight.w600,
               fontSize: 13,
               height: 1.1,
-              color: AppColors.ink,
+              color: palette.ink,
             ),
           ),
         ],
@@ -1413,6 +1419,7 @@ class _GoalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final target = goal.targetAmount;
     final remaining = target - saved > 0 ? target - saved : 0;
     final achieved = saved >= target;
@@ -1467,7 +1474,7 @@ class _GoalCard extends StatelessWidget {
                     Text(
                       g.goalSavedOf(formatRupiah(saved), formatRupiah(target)),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink2,
+                        color: palette.ink2,
                         fontWeight: FontWeight.w600,
                       ),
                       maxLines: 1,
@@ -1479,15 +1486,15 @@ class _GoalCard extends StatelessWidget {
               const SizedBox(width: 8),
               Pill(
                 label: '$percent%',
-                foreground: achieved ? AppColors.mintDeep : AppColors.ink2,
-                background: achieved ? AppColors.mintSoft : AppColors.paper2,
+                foreground: achieved ? palette.mintDeep : palette.ink2,
+                background: achieved ? palette.mintSoft : palette.paper2,
               ),
             ],
           ),
           const SizedBox(height: 12),
           BudgetBar(
             ratio: progress,
-            color: achieved ? AppColors.mintDeep : AppColors.ink,
+            color: achieved ? palette.mintDeep : palette.ink,
           ),
           const SizedBox(height: 8),
           Row(
@@ -1499,7 +1506,7 @@ class _GoalCard extends StatelessWidget {
                       : g.goalRemaining(formatRupiah(remaining)),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: achieved ? AppColors.mintDeep : AppColors.ink,
+                    color: achieved ? palette.mintDeep : palette.ink,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1524,7 +1531,7 @@ class _GoalCard extends StatelessWidget {
             Text(
               suggestionText,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: suggestion.overdue ? AppColors.amberInk : AppColors.ink2,
+                color: suggestion.overdue ? palette.amberInk : palette.ink2,
                 fontWeight: suggestion.overdue
                     ? FontWeight.w600
                     : FontWeight.w500,
@@ -1554,9 +1561,10 @@ class _ArchivedGoalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     return AppCard(
       key: Key('goal_card_${goal.id}'),
-      color: AppColors.paper2,
+      color: palette.paper2,
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -1596,7 +1604,7 @@ class _ArchivedGoalCard extends StatelessWidget {
                   g.goalArchivedBadge,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 12,
-                    color: AppColors.muted,
+                    color: palette.muted,
                   ),
                 ),
               ],
@@ -1630,6 +1638,7 @@ class _SummaryGoalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final progress = _goalProgress(saved, goal.targetAmount);
     final percent = (progress * 100).round();
     final achieved = saved >= goal.targetAmount;
@@ -1668,7 +1677,7 @@ class _SummaryGoalRow extends StatelessWidget {
                       Text(
                         '$percent%',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: achieved ? AppColors.mintDeep : AppColors.ink2,
+                          color: achieved ? palette.mintDeep : palette.ink2,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1678,7 +1687,7 @@ class _SummaryGoalRow extends StatelessWidget {
                   BudgetBar(
                     ratio: progress,
                     height: 6,
-                    color: achieved ? AppColors.mintDeep : AppColors.ink,
+                    color: achieved ? palette.mintDeep : palette.ink,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -1688,7 +1697,7 @@ class _SummaryGoalRow extends StatelessWidget {
                     ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 12,
-                      color: AppColors.muted,
+                      color: palette.muted,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1697,11 +1706,7 @@ class _SummaryGoalRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: AppColors.muted,
-            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: palette.muted),
           ],
         ),
       ),
@@ -1736,10 +1741,11 @@ class _GoalPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.gS;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final progress = _goalProgress(saved, target);
     final percent = (progress * 100).round();
     return PaperSurface(
-      color: archived ? AppColors.paper2 : AppColors.pear,
+      color: archived ? palette.paper2 : palette.pear,
       borderRadius: BorderRadius.circular(20),
       grain: 1,
       seed: seed,
@@ -1756,14 +1762,14 @@ class _GoalPanel extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink2,
+                      color: palette.ink2,
                     ),
                   ),
                 ),
                 Pill(
                   label: '$percent%',
-                  foreground: achieved ? AppColors.mintDeep : AppColors.ink,
-                  background: AppColors.card,
+                  foreground: achieved ? palette.mintDeep : palette.ink,
+                  background: palette.card,
                 ),
               ],
             ),
@@ -1781,7 +1787,7 @@ class _GoalPanel extends StatelessWidget {
               g.goalOfTarget(formatRupiah(target)),
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink2,
+                color: palette.ink2,
               ),
             ),
             const SizedBox(height: 12),
@@ -1789,11 +1795,11 @@ class _GoalPanel extends StatelessWidget {
               ratio: progress,
               height: 10,
               color: archived
-                  ? AppColors.muted
-                  : (achieved ? AppColors.mintDeep : AppColors.ink),
+                  ? palette.muted
+                  : (achieved ? palette.mintDeep : palette.ink),
               trackColor: archived
-                  ? AppColors.paper3
-                  : AppColors.card.withAlpha(170),
+                  ? palette.paper3
+                  : palette.card.withAlpha(170),
             ),
             const SizedBox(height: 10),
             Row(
@@ -1805,7 +1811,7 @@ class _GoalPanel extends StatelessWidget {
                         : g.goalRemaining(formatRupiah(remaining)),
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: achieved ? AppColors.mintDeep : AppColors.ink,
+                      color: achieved ? palette.mintDeep : palette.ink,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1830,7 +1836,7 @@ class _GoalPanel extends StatelessWidget {
               Text(
                 suggestionText!,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: overdue ? AppColors.amberInk : AppColors.ink2,
+                  color: overdue ? palette.amberInk : palette.ink2,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1857,9 +1863,10 @@ class _ContributionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final deposit = contribution.kind != 'withdraw';
     final sign = deposit ? '+' : '-';
-    final color = deposit ? AppColors.mintDeep : AppColors.amberInk;
+    final color = deposit ? palette.mintDeep : palette.amberInk;
     final dateText = formatDate(contribution.occurredOn, locale);
     final note = contribution.note.trim();
     final detailText = note.isEmpty ? dateText : '$dateText, $note';
@@ -1872,7 +1879,7 @@ class _ContributionRow extends StatelessWidget {
             height: 34,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: deposit ? AppColors.mintSoft : AppColors.sandSoft,
+              color: deposit ? palette.mintSoft : palette.sandSoft,
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -1912,10 +1919,10 @@ class _ContributionRow extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline_rounded,
               size: 19,
-              color: AppColors.muted,
+              color: palette.muted,
             ),
           ),
         ],
@@ -1935,7 +1942,7 @@ class _GoalLabel extends StatelessWidget {
       text,
       style: Theme.of(
         context,
-      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: AppColors.ink2),
+      ).textTheme.titleSmall?.copyWith(fontSize: 14, color: context.hum.ink2),
     );
   }
 }
@@ -1948,27 +1955,24 @@ class _GoalErrorBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: palette.dangerSoft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 18,
-            color: AppColors.danger,
-          ),
+          Icon(Icons.error_outline_rounded, size: 18, color: palette.danger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.danger,
+                color: palette.danger,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1993,6 +1997,7 @@ class _GoalIconChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(11),
@@ -2001,16 +2006,16 @@ class _GoalIconChoice extends StatelessWidget {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.pear : AppColors.card,
+          color: selected ? palette.pear : palette.card,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: selected ? AppColors.ink : AppColors.rule,
+            color: selected ? palette.ink : palette.rule,
             width: selected ? 2 : 1,
           ),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: AppColors.edge,
-              offset: Offset(0, 2),
+              color: palette.edge,
+              offset: const Offset(0, 2),
               blurRadius: 0,
             ),
           ],

@@ -23,7 +23,8 @@ AttachmentInfo attachmentInfoFromRow(EntryAttachment row) {
 
 List<AttachmentInfo> readAttachmentsForEntry(WidgetRef ref, String entryId) {
   final rows =
-      ref.read(entryAttachmentsProvider).valueOrNull ?? const <EntryAttachment>[];
+      ref.read(entryAttachmentsProvider).valueOrNull ??
+      const <EntryAttachment>[];
   return [
     for (final row in rows)
       if (row.entryId == entryId) attachmentInfoFromRow(row),
@@ -32,7 +33,8 @@ List<AttachmentInfo> readAttachmentsForEntry(WidgetRef ref, String entryId) {
 
 Map<String, List<AttachmentInfo>> watchAttachmentsByEntry(WidgetRef ref) {
   final rows =
-      ref.watch(entryAttachmentsProvider).valueOrNull ?? const <EntryAttachment>[];
+      ref.watch(entryAttachmentsProvider).valueOrNull ??
+      const <EntryAttachment>[];
   final result = <String, List<AttachmentInfo>>{};
   for (final row in rows) {
     result.putIfAbsent(row.entryId, () => []).add(attachmentInfoFromRow(row));
@@ -67,8 +69,7 @@ class AttachmentStrip extends ConsumerWidget {
             attachment: attachment,
             store: store,
             compact: compact,
-            onRemove:
-                onRemove == null ? null : () => onRemove!(attachment),
+            onRemove: onRemove == null ? null : () => onRemove!(attachment),
           ),
       ],
     );
@@ -91,6 +92,7 @@ class _AttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.hum;
     final size = compact ? 52.0 : 68.0;
     if (attachment.isImage) {
       final file = store.fileFor(attachment.relativePath);
@@ -113,11 +115,11 @@ class _AttachmentTile extends StatelessWidget {
                   errorBuilder: (_, _, _) => Container(
                     width: size,
                     height: size,
-                    color: AppColors.paper2,
+                    color: palette.paper2,
                     alignment: Alignment.center,
-                    child: const Icon(
+                    child: Icon(
                       Icons.broken_image_outlined,
-                      color: AppColors.muted,
+                      color: palette.muted,
                       size: 22,
                     ),
                   ),
@@ -141,16 +143,16 @@ class _AttachmentTile extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: compact ? 170 : 220),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
         decoration: BoxDecoration(
-          color: AppColors.paper2,
+          color: palette.paper2,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.insert_drive_file_outlined,
               size: 18,
-              color: AppColors.ink2,
+              color: palette.ink2,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -164,7 +166,7 @@ class _AttachmentTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                   Text(
@@ -192,6 +194,7 @@ class _RemoveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     return InkWell(
       onTap: onTap,
       customBorder: const CircleBorder(),
@@ -199,15 +202,8 @@ class _RemoveButton extends StatelessWidget {
         width: 20,
         height: 20,
         alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: AppColors.ink,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          Icons.close_rounded,
-          size: 13,
-          color: AppColors.paper,
-        ),
+        decoration: BoxDecoration(color: palette.ink, shape: BoxShape.circle),
+        child: Icon(Icons.close_rounded, size: 13, color: palette.paper),
       ),
     );
   }
@@ -226,10 +222,16 @@ Future<void> showAttachmentViewer(
         title: Text(attachment.fileName),
         content: Row(
           children: [
-            const Icon(Icons.insert_drive_file_outlined,
-                size: 22, color: AppColors.ink2),
+            Icon(
+              Icons.insert_drive_file_outlined,
+              size: 22,
+              color: dialogContext.hum.ink2,
+            ),
             const SizedBox(width: 10),
-            Text(formatFileSize(attachment.sizeBytes), style: Theme.of(dialogContext).textTheme.bodyMedium),
+            Text(
+              formatFileSize(attachment.sizeBytes),
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
           ],
         ),
         actions: [
@@ -244,10 +246,8 @@ Future<void> showAttachmentViewer(
   }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => _ImageAttachmentPage(
-        store: store,
-        attachment: attachment,
-      ),
+      builder: (_) =>
+          _ImageAttachmentPage(store: store, attachment: attachment),
     ),
   );
 }
@@ -256,16 +256,14 @@ class _ImageAttachmentPage extends StatelessWidget {
   final AttachmentStore store;
   final AttachmentInfo attachment;
 
-  const _ImageAttachmentPage({
-    required this.store,
-    required this.attachment,
-  });
+  const _ImageAttachmentPage({required this.store, required this.attachment});
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.hum;
     final file = store.fileFor(attachment.relativePath);
     return Scaffold(
-      backgroundColor: AppColors.ink,
+      backgroundColor: palette.ink,
       body: SafeArea(
         child: Column(
           children: [
@@ -277,16 +275,16 @@ class _ImageAttachmentPage extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     tooltip: context.s.close,
                     icon: const Icon(Icons.close_rounded),
-                    color: AppColors.paper,
+                    color: palette.paper,
                   ),
                   Expanded(
                     child: Text(
                       attachment.fileName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Chillax',
-                        color: AppColors.paper,
+                        color: palette.paper,
                         fontWeight: FontWeight.w600,
                         fontSize: 15,
                       ),
@@ -296,9 +294,9 @@ class _ImageAttachmentPage extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 10),
                     child: Text(
                       formatFileSize(attachment.sizeBytes),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Chillax',
-                        color: AppColors.paper2,
+                        color: palette.paper2,
                         fontSize: 12.5,
                       ),
                     ),
@@ -314,9 +312,9 @@ class _ImageAttachmentPage extends StatelessWidget {
                   child: Image.file(
                     file,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
+                    errorBuilder: (_, _, _) => Icon(
                       Icons.broken_image_outlined,
-                      color: AppColors.paper2,
+                      color: palette.paper2,
                       size: 56,
                     ),
                   ),

@@ -101,6 +101,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     final s = context.s;
     final locale = context.localeCode;
     final theme = Theme.of(context);
+    final palette = context.hum;
     final entriesAsync = ref.watch(deletedLedgerEntriesProvider);
     final groupsAsync = ref.watch(groupsProvider);
     final entries = entriesAsync.valueOrNull ?? const <LedgerEntry>[];
@@ -125,7 +126,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                   key: const Key('trash_empty_button'),
                   icon: Icons.delete_sweep_rounded,
                   tooltip: rm.emptyTrash,
-                  foreground: AppColors.danger,
+                  foreground: palette.danger,
                   onTap: _emptying ? null : _emptyTrash,
                 ),
             ],
@@ -134,129 +135,129 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
             child: loading
                 ? const Center(child: CircularProgressIndicator())
                 : entries.isEmpty
-                    ? EmptyState(
-                        glyph: rm.trashEmptyGlyph,
-                        field: AppColors.sandSoft,
-                        title: rm.trashEmptyTitle,
-                        body: rm.trashEmptyBody,
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
-                        itemCount: entries.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          final busy =
-                              _busyIds.contains(entry.id) || _emptying;
-                          final group = entry.groupId == null
-                              ? null
-                              : groupsById[entry.groupId];
-                          final groupName = entry.kind == 'income'
-                              ? s.typeIncome
-                              : (group?.name ?? rm.groupUnavailable);
-                          final amountText = entry.kind == 'income'
-                              ? '+${formatRupiah(entry.amount)}'
-                              : '-${formatRupiah(entry.amount)}';
-                          final occurredLabel =
-                              formatDate(entry.occurredOn, locale);
-                          final deletedAt = entry.deletedAt;
-                          final deletedLabel = deletedAt == null
-                              ? ''
-                              : formatDateLong(
-                                  dateKey(deletedAt.toLocal()),
-                                  locale,
-                                );
-                          final note = entry.note.trim();
+                ? EmptyState(
+                    glyph: rm.trashEmptyGlyph,
+                    field: palette.sandSoft,
+                    title: rm.trashEmptyTitle,
+                    body: rm.trashEmptyBody,
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+                    itemCount: entries.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final entry = entries[index];
+                      final busy = _busyIds.contains(entry.id) || _emptying;
+                      final group = entry.groupId == null
+                          ? null
+                          : groupsById[entry.groupId];
+                      final groupName = entry.kind == 'income'
+                          ? s.typeIncome
+                          : (group?.name ?? rm.groupUnavailable);
+                      final amountText = entry.kind == 'income'
+                          ? '+${formatRupiah(entry.amount)}'
+                          : '-${formatRupiah(entry.amount)}';
+                      final occurredLabel = formatDate(
+                        entry.occurredOn,
+                        locale,
+                      );
+                      final deletedAt = entry.deletedAt;
+                      final deletedLabel = deletedAt == null
+                          ? ''
+                          : formatDateLong(
+                              dateKey(deletedAt.toLocal()),
+                              locale,
+                            );
+                      final note = entry.note.trim();
 
-                          return AppCard(
-                            key: Key('trash_row_${entry.id}'),
-                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                            child: Column(
+                      return AppCard(
+                        key: Key('trash_row_${entry.id}'),
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            groupName,
-                                            style: theme.textTheme.titleSmall,
-                                          ),
-                                          if (note.isNotEmpty)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 2),
-                                              child: Text(
-                                                note,
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: AppColors.ink2,
-                                                    ),
-                                              ),
-                                            ),
-                                        ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        groupName,
+                                        style: theme.textTheme.titleSmall,
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      amountText,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: entry.kind == 'income'
-                                                ? AppColors.mintDeep
-                                                : AppColors.ink,
+                                      if (note.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 2,
                                           ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  occurredLabel,
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                                if (deletedLabel.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Text(
-                                      rm.deletedOn(deletedLabel),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
+                                          child: Text(
+                                            note,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(color: palette.ink2),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                const SizedBox(height: 12),
-                                HumPressButton(
-                                  key: Key('trash_restore_${entry.id}'),
-                                  kind: HumButtonKind.secondary,
-                                  label: rm.restore,
-                                  icon: Icons.restore_rounded,
-                                  onPressed:
-                                      busy ? null : () => _restoreEntry(entry),
-                                  expand: true,
                                 ),
-                                const SizedBox(height: 8),
-                                HumPressButton(
-                                  key: Key('trash_delete_${entry.id}'),
-                                  label: rm.deleteForever,
-                                  icon: Icons.delete_forever_rounded,
-                                  onPressed: busy
-                                      ? null
-                                      : () => _deleteForever(entry),
-                                  expand: true,
-                                  fill: AppColors.dangerSoft,
-                                  edgeColor: AppColors.danger,
-                                  foreground: AppColors.danger,
+                                const SizedBox(width: 10),
+                                Text(
+                                  amountText,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: entry.kind == 'income'
+                                        ? palette.mintDeep
+                                        : palette.ink,
+                                  ),
                                 ),
                               ],
                             ),
-                          );
-                        },
-                      ),
+                            const SizedBox(height: 8),
+                            Text(
+                              occurredLabel,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            if (deletedLabel.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  rm.deletedOn(deletedLabel),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            HumPressButton(
+                              key: Key('trash_restore_${entry.id}'),
+                              kind: HumButtonKind.secondary,
+                              label: rm.restore,
+                              icon: Icons.restore_rounded,
+                              onPressed: busy
+                                  ? null
+                                  : () => _restoreEntry(entry),
+                              expand: true,
+                            ),
+                            const SizedBox(height: 8),
+                            HumPressButton(
+                              key: Key('trash_delete_${entry.id}'),
+                              label: rm.deleteForever,
+                              icon: Icons.delete_forever_rounded,
+                              onPressed: busy
+                                  ? null
+                                  : () => _deleteForever(entry),
+                              expand: true,
+                              fill: palette.dangerSoft,
+                              edgeColor: palette.danger,
+                              foreground: palette.danger,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
